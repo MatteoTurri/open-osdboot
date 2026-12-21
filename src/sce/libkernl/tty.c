@@ -35,10 +35,10 @@ typedef struct {
 	tty_queue *q;
 } tty_info;
 
-extern u_char tty_qbuf[sizeof(tty_queue) + TTY_MAXLEN];
-extern tty_info tinfo;
-extern u_char wbuf[TTY_BUFSIZE];
-extern u_char rbuf[TTY_BUFSIZE];
+static u_char tty_qbuf[sizeof(tty_queue) + TTY_MAXLEN] __attribute__((aligned(64)));
+static tty_info tinfo;
+static u_char wbuf[TTY_BUFSIZE] __attribute__((aligned(64)));
+static u_char rbuf[TTY_BUFSIZE] __attribute__((aligned(64)));
 
 static tty_queue *QueueInit(int size)
 {

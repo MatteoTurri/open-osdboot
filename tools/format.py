@@ -5,7 +5,7 @@
 
 Without FILE: every .c/.h under src/ and include/. Without --check the files are rewritten in place (`make format`);
 with --check nothing is written, the files that are not formatted are listed and the exit code is 1
-(the first step of `make check`). Exit 2 if no clang-format of that version is found.
+(the first step of `make`). Exit 2 if no clang-format of that version is found.
 The binary is the first of CLANG_FORMAT=<path>, .venv/bin/clang-format (`make venv`) and clang-format in PATH
 (the container has it) that has the pinned version. --version prints the pinned version.
 The style is .clang-format at the root; the upstream trees are never formatted (their .clang-format
@@ -17,7 +17,7 @@ import re
 import subprocess
 import sys
 
-# `make env` (the container) and `make venv` (the host) install this version.
+# `make venv` (the host) installs this version, as docker/Dockerfile (the container).
 VERSION = '23.1.5'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

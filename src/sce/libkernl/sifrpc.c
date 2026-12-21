@@ -35,10 +35,10 @@ struct rpc_data {
 };
 
 static int _sceSifInitCheck = 0;
-extern u_char _packet_buffer[RPC_PACKET_COUNT * RPC_PACKET_SIZE];
-extern u_char _free_buffer[RPC_PACKET_COUNT * RPC_PACKET_SIZE];
-extern u_char _free_buffer2[RPC_PACKET_COUNT * RPC_PACKET_SIZE];
-extern struct rpc_data sif_rpc_data;
+static u_char _packet_buffer[RPC_PACKET_COUNT * RPC_PACKET_SIZE] __attribute__((aligned(64)));
+static u_char _free_buffer[RPC_PACKET_COUNT * RPC_PACKET_SIZE] __attribute__((aligned(64)));
+static u_char _free_buffer2[RPC_PACKET_COUNT * RPC_PACKET_SIZE] __attribute__((aligned(64)));
+static struct rpc_data sif_rpc_data __attribute__((aligned(64)));
 
 void _request_end(void *packet, void *data);
 void _request_rdata(void *packet, void *data);

@@ -20,7 +20,7 @@
 extern char image_start[], image_end[];
 
 u_int wrapper_key[4] = { 0xdca1d6f1, 0xc3a239d9, 0x2714a53b, 0x94a87240 };
-u_int wrapper_delta = 0x9e3779b9;
+static const u_int wrapper_delta = 0x9e3779b9;
 
 int btea(u_int *v, int n, u_int *k);
 

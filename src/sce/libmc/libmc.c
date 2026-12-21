@@ -98,16 +98,16 @@ static char __ps2_libinfo__[16] = "PsIIlibmc   2320";
 
 static int mcRunCmdNo = 0;              /* function in progress */
 static int semaidRegFunc = -1;          /* held from a call to its sync */
-extern sceSifClientData mcClientID;
-extern int *typeAddr;
-extern int *freeAddr;
-extern int *formAddr;
-extern sceMcTblGetDir buffFileInfo;
-extern struct mc_ord_param sifParamOrd;
-extern struct mc_fname_param sifParamFname;
-extern struct mc_next_param sifParamNext;
-extern char currentDir[MC_PATH_SIZE];
-extern int retval[MC_REPLY_WORDS];
+static sceSifClientData mcClientID __attribute__((aligned(64)));
+static int *typeAddr;
+static int *freeAddr;
+static int *formAddr;
+static sceMcTblGetDir buffFileInfo __attribute__((aligned(64)));
+static struct mc_ord_param sifParamOrd __attribute__((aligned(64)));
+static struct mc_fname_param sifParamFname;
+static struct mc_next_param sifParamNext __attribute__((aligned(64)));
+static char currentDir[MC_PATH_SIZE] __attribute__((aligned(64)));
+static int retval[MC_REPLY_WORDS] __attribute__((aligned(64)));
 
 /* All requests share one client and one set of packet buffers. */
 #define MC_BEGIN() { \

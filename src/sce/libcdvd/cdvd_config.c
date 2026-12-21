@@ -12,7 +12,7 @@
 #define CD_CONFIG_MAX_BLOCKS ((int)CD_SCMD_DATA_SIZE / CD_CONFIG_BLOCK_SIZE)
 #define CD_CONFIG(mode, block, nblocks) (((mode) & 0xff) | ((block) & 0xff) << 8 | ((nblocks) & 0xff) << 16)
 
-extern int cd_nrec;                     /* block count requested at open */
+static int cd_nrec;                     /* block count requested at open */
 
 int sceCdOpenConfig(int block, int mode, int nblocks, u_int *stat)
 {

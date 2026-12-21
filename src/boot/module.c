@@ -37,11 +37,11 @@ struct module_image {
 #define CDROM_PREFIX_LEN    (sizeof("cdrom0:\\") - 1)
 
 /* The image files linked in. */
-extern unsigned char modrt[], modlinux[], modlinux_end[];
+extern unsigned char modrt[], modrt_end[], modlinux[], modlinux_end[];
 extern unsigned char mod234_ee[], mod234_ee_end[];
 
 struct module_image module_images[] = {
-	{ 0, "rt", modrt, modlinux, NULL, NULL },
+	{ 0, "rt", modrt, modrt_end, NULL, NULL },
 	{ 1, "234", modlinux, modlinux_end, mod234_ee, mod234_ee_end },
 };
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Check the starting file and take Sony's program out of it, into build/orig/:
-extract.py <file>
+"""Take the bitmaps of the font built in out of an original osdboot:
+extract.py <file> <out>
 
 The file (orig/OSDBOOT.ELF or orig/osdboot.elf) is recognised by its content,
 not by its name. Accepted:
@@ -9,14 +9,12 @@ not by its name. Accepted:
   wrapper of src/wrapper, whose .data holds the key and then the program,
   encrypted with it (XXTEA, tools/xxtea.py);
 - the osdboot.elf that circulates, decrypted: the program with krHACKen's HDD
-  patch (tools/patch.py), packed with UCL NRV2E behind an unpacker
-  (tools/nrv2e.py); or the one of the PSBBN Definitive Project, which embeds
-  that file at file offset 0x500 inside a loader.
+  patch, packed with UCL NRV2E behind an unpacker (tools/nrv2e.py); or the one
+  of the PSBBN Definitive Project, which embeds that file at file offset 0x500
+  inside a loader.
 
-Writes:
-
-  build/orig/osdboot.bin   Sony's program (memory image at 0x01000000)
-  build/orig/launcher.bin  the launcher program embedded in it (runs at 0x00100000)
+<out> gets the bitmaps (font_space, font_question and font_logo of
+src/gfx/font.c, one after the other), the same in all of them.
 """
 import hashlib
 import os
@@ -24,20 +22,17 @@ import struct
 import sys
 
 import nrv2e
-import patch
 import xxtea
 from elf import Elf
 
-OUT = 'build/orig'
-SONY_SHA1 = '4157d125ad463d6c9ed1aea7fcbeb3081bef7866'       # Sony's OSDBOOT.ELF (SONY_SHA1 in the Makefile)
+SONY_SHA1 = '4157d125ad463d6c9ed1aea7fcbeb3081bef7866'       # Sony's OSDBOOT.ELF
 PACKED_SHA1 = 'd9c3886d954c0490994179ea4380b7a7ccafd1ee'     # packed, patched
 DP_SHA1 = 'f650994e442b1da33999191556a2208e7b9bac16'         # the same, inside a loader
-IMAGE_SHA1 = '5786610289465aae0f06ba73f65fe168806583b8'      # unpacked, patched
-SONY_IMAGE_SHA1 = '95045912fb2c04f40f4fd5482f640b0364b09f1d'  # Sony's program
 DP_OFFSET = 0x500
 ELF_SIZE = 0xc4580
-LAUNCHER = (0xf2d00, 0xff672)   # image offsets
 KEY_SIZE = 16
+FONT = (0x47278, 0x4d710)       # offsets in the program (loaded at 0x01000000)
+FONT_SHA1 = '49aae1546a0ee5689abea676906219cefe3d1cb0'
 
 
 def sha1(b):
@@ -68,44 +63,38 @@ def stub_table(elf):
 
 
 def unpack(elf, name):
-    """The packed file: unpacked, then without the HDD patch."""
+    """The packed file, unpacked."""
     entry, base, segs, at = stub_table(elf)
     if len(segs) != 1:
         sys.exit(f'error: {name}: expected one packed segment')
     dst, packed, size, src = segs[0]
     image, used = nrv2e.decompress(elf[at(base + src):], size)
-    if used != packed or dst != 0x01000000 or sha1(image) != IMAGE_SHA1:
-        sys.exit(f'error: {name}: the unpacked image does not match')
-    return patch.unpatch(image, name)
+    if used != packed or dst != 0x01000000:
+        sys.exit(f'error: {name}: the packed image does not unpack')
+    return image
 
 
 def main():
-    if len(sys.argv) != 2:
-        sys.exit('usage: extract.py <file>')
-    name = sys.argv[1]
+    if len(sys.argv) != 3:
+        sys.exit('usage: extract.py <file> <out>')
+    name, out = sys.argv[1:]
     data = open(name, 'rb').read()
     h = sha1(data)
-    dp = h == DP_SHA1
-    if dp:
+    if h == DP_SHA1:
         data = data[DP_OFFSET:DP_OFFSET + ELF_SIZE]
         h = sha1(data)
     if h == SONY_SHA1:
         image = unwrap(data)
-        what = "Sony's OSDBOOT.ELF, decrypted"
     elif h == PACKED_SHA1:
         image = unpack(data, name)
-        what = 'the patched osdboot.elf, unpacked and without the patch'
-        if dp:
-            what += ", from the PSBBN Definitive Project's loader"
     else:
         sys.exit(f'error: {name}: unknown file (sha1 {h})')
-    if sha1(image) != SONY_IMAGE_SHA1:
-        sys.exit(f"error: {name}: the program is not Sony's")
-    os.makedirs(OUT, exist_ok=True)
-    open(f'{OUT}/osdboot.bin', 'wb').write(image)
-    open(f'{OUT}/launcher.bin', 'wb').write(image[LAUNCHER[0]:LAUNCHER[1]])
-    print(f'{name}: {what}')
-    print(f'{OUT}/osdboot.bin: {len(image):#x} bytes at 0x01000000, sha1 {SONY_IMAGE_SHA1}')
+    font = image[FONT[0]:FONT[1]]
+    if sha1(font) != FONT_SHA1:
+        sys.exit(f'error: {name}: the font is not where it should be')
+    os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
+    open(out, 'wb').write(font)
+    print(f'{name}: font bitmaps in {out}')
 
 
 if __name__ == '__main__':

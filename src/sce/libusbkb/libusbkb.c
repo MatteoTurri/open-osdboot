@@ -109,10 +109,10 @@ typedef union {
 
 typedef int (*usbkb_recv_handler)(void);
 
-extern usbkb_state usbkb;
-extern sceSifClientData usbkb_cd;
-extern usbkb_sendbuf usbkb_sbuf;
-extern usbkb_reply usbkb_rbuf;
+static usbkb_state usbkb __attribute__((aligned(64)));
+static sceSifClientData usbkb_cd;
+static usbkb_sendbuf usbkb_sbuf __attribute__((aligned(64)));
+static usbkb_reply usbkb_rbuf __attribute__((aligned(64)));
 extern usbkb_recv_handler usbkb_recv_func[];
 extern const u_short usbkb_map_101[2][USBKB_RAW_CODES];
 extern const u_short usbkb_map_106[2][USBKB_RAW_CODES];

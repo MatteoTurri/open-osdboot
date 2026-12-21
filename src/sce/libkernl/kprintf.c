@@ -20,7 +20,7 @@ void serialPutchar(int c);
 
 static int count = 0;
 static PutcharFunc _putchar = serialPutchar;
-extern char linebuf[DECI2_LINE];
+static char linebuf[DECI2_LINE] __attribute__((aligned(64)));
 
 int kputchar(int c)
 {
@@ -120,7 +120,7 @@ void printfloat(double d)
         if (lflag == 'l') { \
             uval = va_arg(ap, u_long); \
         } else if (lflag == 'h') { \
-            uval = va_arg(ap, u_short); \
+            uval = (u_short)va_arg(ap, int); \
         } else { \
             uval = va_arg(ap, u_int); \
         } \
@@ -142,7 +142,7 @@ void _printf(const char *fmt, va_list ap)
 	char *p, *pad, *s;
 	u_long uval;
 	long val;
-	float f;
+	double f;
 	int lflag;
 	int width;
 	char c1, c2;
@@ -216,7 +216,7 @@ again:
 				if (lflag == 'l') {
 					val = va_arg(ap, long);
 				} else if (lflag == 'h') {
-					val = va_arg(ap, short);
+					val = (short)va_arg(ap, int);
 				} else {
 					val = va_arg(ap, int);
 				}
@@ -252,8 +252,8 @@ again:
 				break;
 			case 'e':
 			case 'f':
-				f = va_arg(ap, float); /* NOTE: bug: callers pass a double, of which half is read */
-				if (f == 0.0f) {
+				f = va_arg(ap, double);
+				if (f == 0.0) {
 					_putchar('0');
 				} else {
 					printfloat(f);
@@ -275,7 +275,7 @@ again:
 				}
 				break;
 			case 'c':
-				val = va_arg(ap, char);
+				val = (char)va_arg(ap, int);
 				_putchar(val);
 				break;
 			}

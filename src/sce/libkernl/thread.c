@@ -23,9 +23,9 @@ struct top_arg {
 extern char _gp[];
 
 static int topId = 0;
-extern int topSema;
-extern u_char topStack[0x400];
-extern struct top_arg topArg;
+static int topSema __attribute__((aligned(64)));
+static u_char topStack[0x400] __attribute__((aligned(64)));
+static struct top_arg topArg;
 
 /* Negative syscall numbers select the interrupt handler interface. */
 #define iGetThreadIdInline(tid) \

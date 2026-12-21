@@ -17,7 +17,7 @@
 #define DECI2_EXUNLOCK      9
 #define DECI2_KPUTS         0x10
 
-extern u_int userarea[];
+static u_int userarea[22] __attribute__((aligned(64)));
 
 int sceDeci2Open(u_short protocol, void *opt, void (*handler)(int event, int param, void *opt))
 {

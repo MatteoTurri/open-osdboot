@@ -1,42 +1,26 @@
-# osdboot-decomp. The build runs inside the osdboot-env Docker image (make setup).
+# open-osdboot. The build runs inside the osdboot-env Docker image (make setup).
 
 DOCKER = docker run --rm --network none --user $(shell id -u):$(shell id -g) -e HOME=/tmp \
          -v "$(CURDIR):/work" osdboot-env
 
 AS      = mipsel-linux-gnu-as -EL -march=r5900 -mabi=eabi -G0 -no-pad-sections -Iinclude
 IOP_AS  = mipsel-linux-gnu-as -EL -march=r3000 -mabi=32 -no-pad-sections -Iinclude/iop
-LD      = mipsel-linux-gnu-ld -EL
+LD      = mipsel-linux-gnu-ld -EL --orphan-handling=error
 OBJCOPY = mipsel-linux-gnu-objcopy
-# The .bss kept as assembly (asm/) and the binary pieces (assets/) are contiguous, exact
-# ranges: give their sections the alignment of the original objects instead of gas's
-# default of 16 everywhere (bss is 16, crt0 clears it with sq).
-ALIGN   = $(OBJCOPY) --set-section-alignment .data=1 \
-          --set-section-alignment .rodata=1 --set-section-alignment .bss=$(BSS_ALIGN)
-BSS_ALIGN = 1
-build/%.bss.s.o: BSS_ALIGN = 16
-# The .bss of the SCE libraries starts with libpad's, aligned to 64.
-build/asm/data/sce_libs.bss.s.o: BSS_ALIGN = 64
-# In the launcher, with sifcmd's, aligned to 64 as well.
-build/asm/launcher/data/sce_libs.bss.s.o: BSS_ALIGN = 64
-# The bitmaps of the font built in are arrays aligned to 8, like the C objects around them.
-build/assets/font_bitmaps.bin.o: ALIGN += --set-section-alignment .data=8
-
-# Sony's OSDBOOT.ELF, the file the build makes (SONY_SHA1 in tools/extract.py as well).
-SONY_SHA1 = 4157d125ad463d6c9ed1aea7fcbeb3081bef7866
+STRIP   = mipsel-linux-gnu-strip
 
 .DELETE_ON_ERROR:
 
-.PHONY: all setup env venv toolchain extract split build check format format-check diff progress progress-svg clean image \
-        orig-missing
+.PHONY: all setup env venv toolchain build format format-check clean image orig-missing
 
-all: check
+all: build
 
 ## Setup
 
 setup: env toolchain
 
 env:
-	docker build --build-arg CLANG_FORMAT_VERSION=$$(python3 tools/format.py --version) -t osdboot-env docker
+	docker build -t osdboot-env docker
 
 toolchain:
 	python3 tools/fetch_toolchain.py
@@ -61,160 +45,79 @@ MODLINUX_MODULES := build/bbsys102.irx build/bbsys103.irx build/dmarelay.irx bui
                     build/rmman.irx build/rmman2.irx build/mcman_227.irx build/mcserv_215.irx \
                     build/libsd.irx build/modmidi.irx build/modhsyn.irx build/osdsdrdrv.irx build/cdvdstm.irx build/cdvdfsv_232.irx build/cdvdman_232.irx $(SHARED_MODULES)
 IOP_MODULES      := $(sort $(MODRT_MODULES) $(MODLINUX_MODULES))
-# The IOP reset images and those modules, as taken out of the original.
-IOP_ORIG := build/orig/modrt.bin build/orig/modlinux.bin $(IOP_MODULES:build/%=build/orig/%)
 
-extract: build/orig/osdboot.bin $(IOP_ORIG)
-
-# The starting file: Sony's OSDBOOT.ELF or the osdboot.elf that circulates (tools/extract.py
-# tells them apart by their content; on a file system that ignores case the two names are one).
+# The bitmaps of the font come from the original file: Sony's OSDBOOT.ELF or the osdboot.elf
+# that circulates (tools/extract.py tells them apart by their content; on a file system that
+# ignores case the two names are one).
 ORIG_ELF := $(firstword $(wildcard orig/OSDBOOT.ELF orig/osdboot.elf))
 
-build/orig/osdboot.bin: $(if $(ORIG_ELF),$(ORIG_ELF),orig-missing) tools/extract.py tools/xxtea.py \
-		tools/nrv2e.py tools/patch.py tools/elf.py
-	@python3 tools/extract.py $<
-
-$(IOP_ORIG) &: build/orig/osdboot.bin tools/iopimg.py tools/elf.py
-	@python3 tools/iopimg.py extract build/orig
+build/orig/font.bin: $(if $(ORIG_ELF),$(ORIG_ELF),orig-missing) tools/extract.py tools/xxtea.py \
+		tools/nrv2e.py tools/elf.py
+	@python3 tools/extract.py $< $@
 
 orig-missing:
 	@echo "error: neither orig/OSDBOOT.ELF nor orig/osdboot.elf is there: see Building in README.md" >&2; exit 1
-
-# The split (asm/, assets/, expected/, the linker scripts) is made again when
-# the splat configs or the symbol lists change.
-SPLIT_IN = build/orig/osdboot.bin tools/split.py $(wildcard config/*.yaml config/*_addrs*.txt tools/splat_ext/*.py)
-
-build/split.stamp: $(SPLIT_IN)
-	@$(DOCKER) python3 tools/split.py
-	@touch $@
-
-split:
-	@rm -f build/split.stamp
-	@$(MAKE) --no-print-directory build/split.stamp
 
 # The build in the container, with as many jobs as it has processors.
 IMAGE_BUILD = make --no-print-directory -j$$(nproc) image
 FORMAT_CHECK = python3 tools/format.py --check
 
-build: build/split.stamp
-	@$(DOCKER) sh -c '$(IMAGE_BUILD)'
+# Check the formatting and build build/OSDBOOT.ELF.
+build: build/orig/font.bin
+	@$(DOCKER) sh -c '$(FORMAT_CHECK) && $(IMAGE_BUILD)'
 
-# Format src/ and include/ with the pinned clang-format (tools/format.py); check checks the
-# formatting first, in the container of its build.
+# Format src/ and include/ with the pinned clang-format (tools/format.py).
 format:
 	@$(DOCKER) python3 tools/format.py
 
 format-check:
 	@$(DOCKER) $(FORMAT_CHECK)
 
-# Check the formatting and build, then compare the rebuilt programs with Sony's, the SBIOS with
-# the one of Sony's program, the IOP reset images and modules with those taken out of it, and the
-# rebuilt OSDBOOT.ELF with Sony's file.
-check: build/split.stamp $(IOP_ORIG)
-	@$(DOCKER) sh -c '$(FORMAT_CHECK) && $(IMAGE_BUILD)'
-	@same() { cmp -s build/$$1 $$2 && printf '%-13s OK\n' $$1 || { printf '%-13s differs%s\n' $$1 "$$3"; exit 1; }; }; \
-	same launcher.bin build/orig/launcher.bin ' (make diff shows where)'; \
-	same mod234_ee.bin assets/mod234_ee.bin; \
-	same osdboot.bin build/orig/osdboot.bin ' (make diff shows where)'; \
-	[ "$$(sha1sum < build/OSDBOOT.ELF | cut -d' ' -f1)" = "$(SONY_SHA1)" ] \
-	    && echo "OSDBOOT.ELF   OK  $(SONY_SHA1)" || { echo "OSDBOOT.ELF   differs"; exit 1; }; \
-	for m in $(notdir $(IOP_ORIG)); do same $$m build/orig/$$m; done
-
-# After a failed check: the first difference in each program and the disassembly around it.
-diff:
-	@$(DOCKER) python3 tools/diff.py
-
-progress:
-	@$(DOCKER) python3 tools/progress.py
-
-progress-svg:
-	@$(DOCKER) python3 tools/progress.py --svg
-
-# Generated files only: orig/, build/orig/, the downloads of make setup (build/dl/) and the
-# toolchain stay.
+# Generated files only: build/orig/ and the downloads of make setup (build/dl/) stay.
 clean:
-	rm -rf asm assets expected
 	find build -mindepth 1 -maxdepth 1 ! -name orig ! -name dl -exec rm -rf {} +
 
 ## Inside the container
 
-# The objects of each program, from its linker script. The launcher also links objects of the main
-# program (libkernl, libc). The code both programs copy elsewhere (srcfile, lbbyee) is linked apart
-# and embedded as bytes, as the SBIOS is.
-LAUNCHER_OBJ := $(shell grep -o 'build/[^ ()]*\.o' build/launcher.ld 2>/dev/null)
-MAIN_OBJ     := $(shell grep -o 'build/[^ ()]*\.o' build/osdboot.ld 2>/dev/null)
-# The constructor and destructor lists come from the tool chain's crtbegin.o and
-# crtend.o. objcopy writes their symbol tables again: the old assembler counts
-# fewer local symbols in them than they have, which our linker refuses. The
-# lists libgcc reads are made global, so that they are found where they land.
-CRT_DIR  := docker/toolchain/ee-gcc2.96-001003/lib/gcc-lib/ee/2.96-ee-001003-1
-CRT_OBJ  := build/crt/crtbegin.o build/crt/crtend.o
-CRT_GLOBALS := --globalize-symbol=__CTOR_LIST__ --globalize-symbol=__DTOR_LIST__ \
-               --globalize-symbol=__EH_FRAME_BEGIN__
+# The objects of each program, from the lists of their sources.
+OSDBOOT_OBJ  := $(patsubst %,build/%.o,$(shell grep -v '^#' config/osdboot.txt))
+LAUNCHER_OBJ := $(patsubst %,build/%.o,$(shell grep -v '^#' config/launcher.txt))
 # The SBIOS (mod234_ee), linked from its objects in the order of config/sbios.txt
 # by the Kit's linker.
-SBIOS_OBJ        := $(patsubst %,build/%.o,$(shell grep -v '^\#' config/sbios.txt))
-KIT_LD           := docker/toolchain/kit-gcc2.95.2/bin/ld
+SBIOS_OBJ    := $(patsubst %,build/%.o,$(shell grep -v '^#' config/sbios.txt))
+KIT_LD       := docker/toolchain/kit-gcc2.95.2/bin/ld
 
 # The IOP images first: their chain (modules, packed images, loader) is the longest.
 image: build/modrt.bin build/modlinux.bin build/OSDBOOT.ELF
 
-build/asm/%.s.o: asm/%.s
-	@mkdir -p $(dir $@)
-	$(AS) -o $@ $<
-	@$(ALIGN) $@
-
-# The objects tools/cc.py makes depend on the line of config/compilers.txt of their source, kept
-# in build/<source>.flags, which tools/cc.py --flags writes again only where the line changed; a C
-# object also on the files it includes, as tools/cc.py lists them next to it (<obj>.d).
-build/flags.stamp: config/compilers.txt tools/cc.py
-	python3 tools/cc.py --flags
-	@touch $@
-
-build/%.flags: build/flags.stamp ;
-.PRECIOUS: build/%.flags
-
+# The objects tools/cc.py makes, with the compiler and flags of config/compilers.txt; a C object
+# also depends on the files it includes, as tools/cc.py lists them next to it (<obj>.d).
 -include $(shell find build/src -name '*.c.o.d' 2>/dev/null)
 
-build/%.c.o: %.c build/%.c.flags tools/cc.py tools/elf.py
+build/%.c.o: %.c config/compilers.txt tools/cc.py tools/elf.py
 	python3 tools/cc.py $< $@
 
-build/src/%.s.o: src/%.s build/src/%.s.flags tools/cc.py tools/elf.py
+build/src/%.s.o: src/%.s config/compilers.txt tools/cc.py tools/elf.py
 	python3 tools/cc.py $< $@
 
-build/src/%.S.o: src/%.S build/src/%.S.flags tools/cc.py tools/elf.py
+build/src/%.S.o: src/%.S config/compilers.txt tools/cc.py tools/elf.py
 	python3 tools/cc.py $< $@
-
-# A binary piece, with the labels of the symbols inside it.
-define BINOBJ
-@mkdir -p $(dir $@)
-python3 tools/binobj.py $< $@ | $(AS) -o $@ -
-@$(ALIGN) $@
-endef
-
-build/%.bin.o: %.bin tools/binobj.py build/splat/asset_labels.txt
-	$(BINOBJ)
 
 # The import tables of the IOP modules.
 build/src/iop/%.s.o: src/iop/%.s include/iop/imports.inc include/iop/exports.inc
 	@mkdir -p $(dir $@)
 	$(IOP_AS) -o $@ $<
 
-build/crt/%.o: $(CRT_DIR)/%.o
+# The pieces the programs carry, put in by .incbin, which only binutils' assembler has.
+PIECES_OBJ := build/src/boot/pieces.s.o build/src/gfx/bitmaps.s.o build/src/sce/libkernl/alarm/srcfile.s.o
+
+build/src/boot/pieces.s.o: build/mod234_ee.bin build/modrt.bin build/modlinux.bin build/lbbyee_stub.bin \
+		build/launcher.bin
+build/src/gfx/bitmaps.s.o: build/orig/font.bin
+build/src/sce/libkernl/alarm/srcfile.s.o: build/srcfile.bin
+$(PIECES_OBJ): build/%.s.o: %.s
 	@mkdir -p $(dir $@)
-	$(OBJCOPY) $(CRT_GLOBALS) $< $@
-
-# The main program embeds the launcher as built, not as extracted, the IOP
-# reset images with the IOP modules built here, and the SBIOS built here; both
-# programs embed the code they copy elsewhere (srcfile, lbbyee_stub) as built.
-BUILT_PIECES := launcher modrt modlinux mod234_ee lbbyee_stub srcfile
-
-$(BUILT_PIECES:%=build/assets/%.bin.o): build/assets/%.bin.o: build/%.bin tools/binobj.py \
-		build/splat/asset_labels.txt
-	$(BINOBJ)
-
-build/assets/launcher/srcfile.bin.o: build/srcfile.bin tools/binobj.py build/splat/asset_labels.txt
-	$(BINOBJ)
+	$(AS) -I build -o $@ $<
 
 # The IOP code reboot.c sends to the IOP: its object as assembled, .text then
 # .data, in the 128 bytes of the block it sends.
@@ -222,8 +125,9 @@ build/lbbyee_stub.bin: build/src/boot/lbbyee.s.o
 	$(OBJCOPY) -O binary -j .text $< $@.text
 	$(OBJCOPY) -O binary -j .data $< $@.data
 	cat $@.text $@.data > $@
-	truncate -s 128 $@
 	rm $@.text $@.data
+	@[ $$(stat -c %s $@) -le 128 ] || { echo "error: $@ is larger than the 128 bytes reboot.c sends" >&2; exit 1; }
+	truncate -s 128 $@
 
 # The fixed alarm calls libkernl copies into the kernel (srcfile), in both
 # programs: linked where they run, their .text and .data.
@@ -249,45 +153,33 @@ build/mod234_ee.bin: build/sbios.elf build/sbios.o tools/sbios.py tools/elf.py
 
 # The IOP reset images: the loader (UDNL) linked with the packed image of the modules,
 # made by tools/iopimg.py from the files and dates of config/iop/<image>/romdir.txt, its
-# IOPBTCONF and the modules built here; the key, the fourth word of the header and the
-# build stamp come from the extracted image.
+# IOPBTCONF and the modules built here.
 build/modrt/image.bin: $(MODRT_MODULES)
 build/modlinux/image.bin: $(MODLINUX_MODULES)
-build/modrt/image.bin build/modlinux/image.bin: build/%/image.bin: build/orig/%.bin \
-		config/iop/%/romdir.txt config/iop/%/IOPBTCONF tools/iopimg.py tools/elf.py
-	python3 tools/iopimg.py pack $@ $< config/iop/$*/romdir.txt config/iop/$*/IOPBTCONF \
-	        $(filter %.irx,$^)
+build/modrt/image.bin build/modlinux/image.bin: build/%/image.bin: config/iop/%/romdir.txt \
+		config/iop/%/IOPBTCONF tools/iopimg.py tools/elf.py
+	python3 tools/iopimg.py pack $@ config/iop/$*/romdir.txt config/iop/$*/IOPBTCONF $(filter %.irx,$^)
 
 build/modrt/image.s.o build/modlinux/image.s.o: build/%/image.s.o: src/iop/udnl/image.s build/%/image.bin
 	$(IOP_AS) -I build/$* -o $@ $<
 
-# The symbols the linker script gives crt0 besides _gp, _end and the stack: the start
-# of .bss and the size of the heap (-1: up to the stack). The launcher's also ends
-# the second LoadExecPS2 routine, the last of its .text.
-build/launcher.image.elf: $(LAUNCHER_OBJ) $(CRT_OBJ)
-	$(LD) -T build/launcher.ld -T build/splat/launcher_undefined_syms_auto.txt \
-	      -T build/splat/launcher_undefined_funcs_auto.txt -Map build/launcher.map \
-	      --defsym _fbss=launcher_BSS_START --defsym _heap_size=0x2000 \
-	      --defsym osd101_loadexec_end=launcher_TEXT_END -o $@
+# The two programs, linked by their scripts in config/.
+build/launcher.elf: $(LAUNCHER_OBJ) config/launcher.ld
+	$(LD) -T config/launcher.ld -Map build/launcher.map -o $@ $(LAUNCHER_OBJ)
 
-build/osdboot.image.elf: $(MAIN_OBJ) $(CRT_OBJ)
-	$(LD) -T build/osdboot.ld -T build/splat/undefined_syms_auto.txt \
-	      -T build/splat/undefined_funcs_auto.txt -Map build/osdboot.map \
-	      --defsym _fbss=main_BSS_START --defsym _heap_size=-1 -o $@
+build/osdboot.elf: $(OSDBOOT_OBJ) config/osdboot.ld
+	$(LD) -T config/osdboot.ld -Map build/osdboot.map -o $@ $(OSDBOOT_OBJ)
 
-build/launcher.bin: build/launcher.image.elf
+build/launcher.bin: build/launcher.elf
 	$(OBJCOPY) -O binary -j .launcher $< $@
 
-build/osdboot.bin: build/osdboot.image.elf
+build/osdboot.bin: build/osdboot.elf
 	$(OBJCOPY) -O binary -j .main $< $@
 
 # OSDBOOT.ELF: the wrapper (src/wrapper) with the program encrypted by the key in
-# its source, linked by the SDK's ee-ld (config/wrapper.ld), then stripped by its
-# ee-strip. Sony's file ends with zero bytes up to a multiple of 256, which
-# neither of them writes.
-EE_BIN      := docker/toolchain/ee-gcc2.96-001003/bin
-WRAPPER_OBJ := $(CRT_DIR)/crtbegin.o build/src/wrapper/crt0.s.o build/src/wrapper/main.c.o \
-               build/wrapper/image.o build/src/wrapper/syscall.s.o $(CRT_DIR)/crtend.o
+# its source, linked by config/wrapper.ld.
+WRAPPER_OBJ := build/src/wrapper/crt0.s.o build/src/wrapper/main.c.o build/wrapper/image.o \
+               build/src/wrapper/syscall.s.o
 
 build/wrapper/key.bin: build/src/wrapper/main.c.o
 	@mkdir -p $(dir $@)
@@ -296,22 +188,14 @@ build/wrapper/key.bin: build/src/wrapper/main.c.o
 build/wrapper/image.bin: build/osdboot.bin build/wrapper/key.bin tools/xxtea.py
 	python3 tools/xxtea.py $< build/wrapper/key.bin $@
 
-# The encrypted program, 16-byte aligned in .data. The June assembler has no .incbin, so the
-# build's assembles it: no .pdr, and its empty .bss aligned to 1 as in Sony's file (ee-ld leaves
-# out the .MIPS.abiflags and .gnu.attributes it adds).
 build/wrapper/image.o: src/wrapper/image.s build/wrapper/image.bin
-	$(AS) -mno-pdr -I build/wrapper -o $@ $<
-	@$(OBJCOPY) --set-section-alignment .bss=1 $@
+	$(AS) -I build/wrapper -o $@ $<
 
-build/wrapper/OSDBOOT.link.elf: $(WRAPPER_OBJ) config/wrapper.ld $(EE_BIN)/ee-ld
-	$(EE_BIN)/ee-ld -T config/wrapper.ld -Map build/wrapper/OSDBOOT.map -o $@ $(WRAPPER_OBJ)
+build/wrapper/OSDBOOT.link.elf: $(WRAPPER_OBJ) config/wrapper.ld
+	$(LD) -T config/wrapper.ld -Map build/wrapper/OSDBOOT.map -o $@ $(WRAPPER_OBJ)
 
-build/OSDBOOT.ELF: build/wrapper/OSDBOOT.link.elf $(EE_BIN)/ee-strip
-	$(EE_BIN)/ee-strip -o $@ $<
-	truncate -s %256 $@
-
-$(EE_BIN)/ee-ld $(EE_BIN)/ee-strip:
-	@echo "error: $@ is missing: run make toolchain" >&2; exit 1
+build/OSDBOOT.ELF: build/wrapper/OSDBOOT.link.elf
+	$(STRIP) -o $@ $<
 
 # Each IOP module is linked from its objects, in the order given.
 build/atad.irx: $(addprefix build/src/iop/atad/,atad.c.o exports.s.o atadebug.c.o atamode.c.o imports.s.o)
@@ -389,18 +273,13 @@ build/timemani.irx: $(addprefix build/src/iop/timemani/,timemani.c.o exports.s.o
 build/usbd.irx: $(addprefix build/src/iop/usbd/,exports.s.o hub.c.o host.c.o version.c.o usbd.c.o driver.c.o \
                 imports.s.o)
 build/usbkb.irx: $(addprefix build/src/iop/usbkb/,usbkb.c.o imports.s.o)
-# EESYNC's file is padded to its place in the ROMDIR image
-build/eesync.irx: IRXFLAGS = --pad
-# LIBSD, MODHSYN, MODMIDI and both MCMAN versions place all common symbols in .bss.
-build/libsd.irx build/modhsyn.irx build/modmidi.irx build/mcman_226.irx build/mcman_227.irx: IRXFLAGS = -G 0
 $(IOP_MODULES): tools/irx.py tools/elf.py
-	python3 tools/irx.py $(IRXFLAGS) $@ $(filter %.o,$^)
+	python3 tools/irx.py $@ $(filter %.o,$^)
 
 # The reset images: the loader (UDNL), with the cache routines of LOADCORE, linked with the packed
-# image. They have no ModuleInfo, and are padded to their place in osdboot.
+# image. They have no ModuleInfo, and are padded to a multiple of 16 bytes: osdboot sends them
+# by SIF DMA.
 UDNL_OBJ := $(addprefix build/src/iop/udnl/,execobj.c.o romdir.c.o) build/src/iop/loadcore/cache.s.o \
             $(addprefix build/src/iop/udnl/,unpack.c.o udnl.c.o imports.s.o)
 build/modrt.bin build/modlinux.bin: build/%.bin: $(UDNL_OBJ) build/%/image.s.o tools/irx.py tools/elf.py
 	python3 tools/irx.py --pad $@ $(filter %.o,$^)
-# The function UDNL keeps as assembly (INCLUDE_ASM).
-build/src/iop/udnl/execobj.c.o: src/iop/udnl/nonmatching/loadrelelf.s

@@ -27,13 +27,13 @@ struct sif_cmd_data {
 };
 
 static int _cmd_init_check = 0;
-extern u_long128 _pckt_buffer[8];
-extern u_long128 _send_buffer[4];
-extern sceSifCmdCSData _csdata;
-extern int sif0_handleid;
-extern struct sif_cmd_data sif_cmd_data;
-extern sceSifCmdData _sys_buffer[SYS_CMD_HANDLER_MAX];
-extern u_int soft_reg[SIF_SREG_MAX];
+static u_long128 _pckt_buffer[8] __attribute__((aligned(64)));
+static u_long128 _send_buffer[4] __attribute__((aligned(64)));
+static sceSifCmdCSData _csdata __attribute__((aligned(64)));
+static int sif0_handleid;
+static struct sif_cmd_data sif_cmd_data;
+static sceSifCmdData _sys_buffer[SYS_CMD_HANDLER_MAX] __attribute__((aligned(64)));
+static u_int soft_reg[SIF_SREG_MAX] __attribute__((aligned(64)));
 
 int _sceSifCmdIntrHdlr(int ch);
 

@@ -33,10 +33,10 @@ typedef struct {
 } heap_load_pkt;
 
 static int _bind = -1;
-extern sceSifClientData heap_cd;
-extern u_int heap_rbuf[HEAP_BUF_WORDS];
-extern heap_request sdata;
-extern heap_load_pkt _lih_data;
+static sceSifClientData heap_cd __attribute__((aligned(64)));
+static u_int heap_rbuf[HEAP_BUF_WORDS] __attribute__((aligned(64)));
+static heap_request sdata __attribute__((aligned(64)));
+static heap_load_pkt _lih_data __attribute__((aligned(64)));
 
 #define HEAP_CALL(fno, pkt, len) sceSifCallRpc(&heap_cd, (fno), 0, (pkt), (len), heap_rbuf, sizeof(heap_rbuf[0]), 0, 0)
 

@@ -320,16 +320,16 @@ int _fs_init = 0;
 int _fs_semid = -1;
 int _fs_iob_semid = -1;
 int _fs_fsq_semid = -1;
-extern fs_packet _send_data;
-extern u_int _rcv_data_rpc[16];
-extern fs_reply _rcv_data_cmd;
-extern sceSifClientData _cd;
-extern char _fsversion[KLIB_VERSION_LEN];
-extern fs_file _iob[FS_MAXFILES];
-extern fs_intr_data _sif_FsPoff_Data;
-extern int rcv_adr[1];
-extern int *ip0;
-extern int _sif_FsRcv_Data[16];
+static fs_packet _send_data __attribute__((aligned(64)));
+static u_int _rcv_data_rpc[16] __attribute__((aligned(64)));
+static fs_reply _rcv_data_cmd __attribute__((aligned(64)));
+static sceSifClientData _cd __attribute__((aligned(64)));
+static char _fsversion[KLIB_VERSION_LEN];
+static fs_file _iob[FS_MAXFILES] __attribute__((aligned(64)));
+static fs_intr_data _sif_FsPoff_Data __attribute__((aligned(64)));
+static int rcv_adr[1] __attribute__((aligned(64)));
+static int *ip0;
+static int _sif_FsRcv_Data[16] __attribute__((aligned(64)));
 
 static void _sceFsIobSemaMK(void)
 {

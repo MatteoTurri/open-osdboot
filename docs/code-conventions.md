@@ -1,12 +1,13 @@
 # Code conventions
 
-The build must stay byte-identical: run `make` after every change (`make diff` if it fails).
+Run `make` after every change: it checks the formatting and builds `build/OSDBOOT.ELF`. Nothing
+compares the result with Sony's file: a change is tested by booting it.
 
 - Formatting: `make format` (clang-format). Third-party code in `src/zlib`, `src/libc`,
   `src/libm`, `src/libgcc` and `src/sunrpc` is left as upstream wrote it.
 - Comments: English, `/* */`, about what the code does. A short header at the top of each file.
-- Markers at the end of the line:
-  - `/* NOTE: bug: ... */` for a bug in the original, kept as is
+- Markers at the end of the line, from the decompilation; a change may remove what they mark:
+  - `/* NOTE: bug: ... */` for a bug of the original not fixed yet
   - `/* unused, but part of the layout */`
   - `/* redundant as written */`
 - Debug traces compiled out in the release build are `DPRINTF((...))`, enabled per file.

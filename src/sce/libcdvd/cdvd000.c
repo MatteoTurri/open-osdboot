@@ -53,20 +53,20 @@ sceSifClientData _sceCd_cd_ncmd = { { 0 } };
 union cd_rpc_reply _sceCd_scmdrdata CD_RPC_ALIGN = { 0 };
 u_char _sceCd_scmdsdata[CD_SCMD_BUFFER_SIZE] CD_RPC_ALIGN = { 0 };
 sceSifClientData _sceCd_cd_scmd = { { 0 } };
-extern sceSifClientData cdrdsf;
-extern sceSifClientData cdit;
-extern sceSifClientData cddr;
-extern struct cd_search _sf_data;
-extern int sfrdata;
-extern int _i_mode;
-extern int _dr_mode;
-extern void (*sceCdCbfunc)(int);
-extern void (*sceCdPoffCbfunc)(void *);
-extern void *sceCdPoffCbdata;
-extern volatile int sceCdPoffCbfunc_num;
-extern int my_thid;                     /* thread queried before issuing a command */
-extern struct ThreadParam my_th_info;
-extern struct ThreadParam cb_tp;
+static sceSifClientData cdrdsf __attribute__((aligned(64)));
+static sceSifClientData cdit;
+static sceSifClientData cddr;
+static struct cd_search _sf_data __attribute__((aligned(64)));
+static int sfrdata __attribute__((aligned(64)));
+static int _i_mode __attribute__((aligned(64)));
+static int _dr_mode;
+static void (*sceCdCbfunc)(int) __attribute__((aligned(64)));
+static void (*sceCdPoffCbfunc)(void *);
+static void *sceCdPoffCbdata;
+static volatile int sceCdPoffCbfunc_num;
+static int my_thid;                     /* thread queried before issuing a command */
+static struct ThreadParam my_th_info;
+static struct ThreadParam cb_tp;
 extern char _gp[];
 
 /* signals the semaphore sceCdDelayThread waits on */

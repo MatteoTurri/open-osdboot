@@ -7,10 +7,7 @@ orig/
 *.irx
 
 # Generated
-asm/
-assets/
 build/
-expected/
 
 # Downloaded toolchain
 docker/toolchain/

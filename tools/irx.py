@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Link relocatable objects into an IOP module (IRX): irx.py [--pad] [-G size] <out.irx> <obj>...
+"""Link relocatable objects into an IOP module (IRX): irx.py [--pad] <out.irx> <obj>...
 
 The module is loaded at any address, so it keeps its relocations: every one
 is written again against address 0, without a symbol, in the order of the
@@ -9,23 +9,16 @@ since gp moves with the module. The sections follow one another from 0:
 of .data. Each object's part of a section
 starts and ends on a 16-byte boundary, as SCE's IOP assembler left them;
 the part of an object from an assembler that does not pad is padded here.
-The common symbols (variables defined without a value and not static) are
-placed as SCE's linker placed those of STDIO and IOMAN: those of up to 8 bytes,
-its -G size, in .sbss after .sdata, the others in .bss after the
-objects' parts. Each section takes them in the order of the linker's symbol
-table, GNU ld's hash table of 4051 chains, walked from the first chain, the
-symbol entered last first within a chain.
+The common symbols (variables defined without a value and not static) of up
+to 8 bytes go in .sbss after .sdata, the others in .bss after the objects'
+parts, in the order the objects first name them.
 The .iopmod section tells the loader where the ModuleInfo "Module" and the
 entry point "start" are, the sizes, and the name and version Module holds.
 A module that defines no Module, as BBSYS102 and the loader of the reset images, has -1 there,
 version 0 and an empty name.
-With --pad the file ends with zeros up to a multiple of 16 bytes, as EESYNC
-does: its size is that of its place in a ROMDIR image.
-With -G and a size the largest common symbol put in .sbss is that size
-instead of 8, as the linker's -G option; with -G 0 every common symbol goes to .bss, as in LIBSD.
+With --pad the file ends with zeros up to a multiple of 16 bytes.
 Next to the module, <out.irx>.map lists its functions, one a line: the address in the module, the
-size, the name and the object, and nonmatching for a function kept as assembly (INCLUDE_ASM)
-(tools/progress.py reads it).
+size, the name and the object.
 """
 import argparse
 import struct
@@ -47,18 +40,6 @@ RELOCATED = LOADED[:-1]
 GP_OFFSET = 0x7ff0      # gp points this far past the start of the small data,
                         # here the end of .data, so that 16-bit offsets reach 64 KB
 GP_SIZE = 8             # the largest common symbol put in .sbss
-BFD_HASH_SIZE = 4051    # the chains of the linker's symbol table
-
-
-def bfd_hash(name):
-    """The hash of a symbol name in the linker's symbol table (BFD's)."""
-    h = 0
-    for c in name.encode():
-        h = (h + c + (c << 17)) & 0xffffffff
-        h ^= h >> 2
-    n = len(name.encode())
-    h = (h + n + (n << 17)) & 0xffffffff
-    return h ^ (h >> 2)
 
 
 class Object(elf.Elf):
@@ -86,8 +67,7 @@ class Object(elf.Elf):
 
 def commons(objs):
     """The common symbols no object defines, as (name, alignment, size), in the order
-    of the linker's symbol table: GNU ld's hash table of 4051 chains, walked from the
-    first chain, the symbol entered last first within a chain."""
+    the objects first name them."""
     # for a common symbol st_value is its alignment. Two of one name take the larger
     # size and alignment, as a linker merges them
     defined = {name for ob in objs for name, _, bind, shndx, _ in ob.syms
@@ -98,17 +78,15 @@ def commons(objs):
             if shndx == SHN_COMMON and name not in defined:
                 old_align, old_size = found.get(name, (1, 0))
                 found[name] = (max(old_align, alignment), max(old_size, sz))
-    seen = list(dict.fromkeys(name for ob in objs for name, _, bind, _, _ in ob.syms if bind == STB_GLOBAL))
-    order = sorted(found, key=lambda n: (bfd_hash(n) % BFD_HASH_SIZE, -seen.index(n)))
-    return [(n, *found[n]) for n in order]
+    return [(n, *found[n]) for n in found]
 
 
-def link(objs, gp_size=GP_SIZE):
+def link(objs):
     """The module laid out: the image, start and size of each section, the address of each
     symbol (defs), the relocations to write and the alignment of .sbss."""
     order = commons(objs)
-    small = [c for c in order if c[2] <= gp_size]
-    large = [c for c in order if c[2] > gp_size]
+    small = [c for c in order if c[2] <= GP_SIZE]
+    large = [c for c in order if c[2] > GP_SIZE]
     # layout: the sections one after another from 0, each object's part 16-aligned
     # and padded to 16 bytes
     image, start, size = {}, {}, {}
@@ -312,16 +290,12 @@ def write(path, m, pad=False):
 
 
 def write_map(path, objs):
-    """The functions of the module: address, size, name and object, one a line; a function
-    its object marks with a symbol <name>.NON_MATCHING (INCLUDE_ASM) ends its line with
-    nonmatching."""
+    """The functions of the module: address, size, name and object, one a line."""
     lines = []
     for ob in objs:
-        marked = {s[0] for s in ob.syms}
         for (name, value, _, shndx, size), typ in zip(ob.syms, ob.types):
             if typ == STT_FUNC and size and shndx in ob.base:
-                mark = ' nonmatching' if name + '.NON_MATCHING' in marked else ''
-                lines.append((ob.base[shndx] + value, size, name, ob.path + mark))
+                lines.append((ob.base[shndx] + value, size, name, ob.path))
     with open(path, 'w') as f:
         for addr, size, name, obj in sorted(lines):
             f.write(f'{addr:08x} {size:6} {name} {obj}\n')
@@ -330,13 +304,11 @@ def write_map(path, objs):
 def main():
     p = argparse.ArgumentParser(description='Link relocatable objects into an IOP module.')
     p.add_argument('--pad', action='store_true', help='pad the file to a multiple of 16 bytes')
-    p.add_argument('-G', type=int, default=GP_SIZE, dest='gp_size', metavar='size',
-                   help='the largest common symbol put in .sbss')
     p.add_argument('out')
     p.add_argument('objs', nargs='+')
     args = p.parse_args()
     objs = [Object(path) for path in args.objs]
-    write(args.out, link(objs, args.gp_size), pad=args.pad)
+    write(args.out, link(objs), pad=args.pad)
     write_map(args.out + '.map', objs)
 
 

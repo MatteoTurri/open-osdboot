@@ -126,7 +126,7 @@ int iDisableDmac(int ch)
 static int kCopy(u_int *dst, u_int *src, u_int size);
 
 /* The patch image includes the alarm code and its initialized data. */
-extern u_int srcfile[0x740 / 4];
+extern u_int srcfile[], srcfile_end[];
 
 /* Calls the user handler with a stack starting 64 bytes below EENULL_ADDR,
  * then returns to the kernel through syscall -8. */
@@ -194,7 +194,7 @@ void InitAlarm(void)
 		return;
 	}
 	setup(SysEntry[0].num, SysEntry[0].func);
-	Copy((void *)ALARM_PATCH_ADDR, srcfile, sizeof(srcfile));
+	Copy((void *)ALARM_PATCH_ADDR, srcfile, (char *)srcfile_end - (char *)srcfile);
 	Copy((void *)EENULL_ADDR, eenull, sizeof(eenull));
 	FlushCache(WRITEBACK_DCACHE);
 	FlushCache(INVALIDATE_ICACHE);

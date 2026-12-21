@@ -10,7 +10,7 @@
 
 #define UDNL "rom0:UDNL "
 
-extern sceSifCmdResetData reset_pkt __attribute__((aligned(64)));
+static sceSifCmdResetData reset_pkt __attribute__((aligned(64)));
 
 /* Sends a counted argument without the terminator. The caller must keep it within reset_pkt.arg. */
 int sceSifResetIop(const char *arg, int mode)

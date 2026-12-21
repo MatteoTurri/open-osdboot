@@ -90,9 +90,9 @@ typedef union {
 
 static int _bind_check = -1;
 static char *_lfwildcard = "....";
-extern lf_packet _senddata;
-extern sceSifClientData lf_cd;
-extern char _lfversion[KLIB_VERSION_LEN];
+static lf_packet _senddata __attribute__((aligned(64)));
+static sceSifClientData lf_cd __attribute__((aligned(64)));
+static char _lfversion[KLIB_VERSION_LEN];
 
 /* Retries until LOADFILE registers its server, then caches the version. */
 int _lf_bind(void)

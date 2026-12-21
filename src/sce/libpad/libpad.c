@@ -132,10 +132,10 @@ static char __ps2_libinfo__[16] = "PsIIlibpad  2300";
 
 static int isInit = 0; /* unused, but part of the layout */
 static int isWarning = 1;
-extern sceSifClientData padsif[2];
-extern struct pad_slot PadInfo[PAD_NPORTS][PAD_NSLOTS];
-extern struct pad_act dma_iop_data[PAD_NPORTS][PAD_NSLOTS][2];
-extern u_int buffer[32];
+static sceSifClientData padsif[2] __attribute__((aligned(64)));
+static struct pad_slot PadInfo[PAD_NPORTS][PAD_NSLOTS];
+static struct pad_act dma_iop_data[PAD_NPORTS][PAD_NSLOTS][2] __attribute__((aligned(64)));
+static u_int buffer[32] __attribute__((aligned(64)));
 
 /* Alternates between the two IOP buffers unless the previous DMA is still in flight. */
 static void _send_to_iop(int port, int slot)

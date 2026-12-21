@@ -5,7 +5,6 @@
 
 #include <types.h>
 #include <kerror.h>
-#include <include_asm.h>
 #include "udnl.h"
 
 static void loadcoff(void *image);
@@ -127,7 +126,6 @@ static void loadelf(void *image)
 }
 
 /* Loads a relocatable ELF at fi->text_start and relocates it there. */
-#ifdef NON_MATCHING
 static void loadrelelf(void *image, FileInfo_t *fi)
 {
 	Elf32_Ehdr *eh = image;
@@ -196,9 +194,6 @@ static void loadrelelf(void *image, FileInfo_t *fi)
 		}
 	}
 }
-#else
-INCLUDE_ASM("src/iop/udnl/nonmatching", loadrelelf);
-#endif
 
 static void CopySection(void *src, void *dst, u_int size)
 {

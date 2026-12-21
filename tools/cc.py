@@ -2,11 +2,7 @@
 """Compile one C file, or assemble one assembly source, with the tool chain
 config/compilers.txt assigns to it: cc.py <src> <obj>
 
-A C file also gets <obj>.d, the headers it includes, for make.
-
-cc.py --flags writes build/<src>.flags for every source under src/: the line
-config/compilers.txt gives it, the file written again only where that line
-changed, so that make rebuilds the objects of the lines that changed."""
+A C file also gets <obj>.d, the headers it includes, for make."""
 import fnmatch
 import glob
 import os
@@ -36,30 +32,14 @@ def rules():
         return [fields for fields in (line.split('#', 1)[0].split() for line in f) if fields]
 
 
-def lookup(src, table=None):
+def lookup(src):
     """The tool chain and flags of the first line whose pattern matches src, {stem} in the
     flags being the name of src without its directory and extension."""
     stem = os.path.splitext(os.path.basename(src))[0]
-    for pattern, name, *flags in table or rules():
+    for pattern, name, *flags in rules():
         if fnmatch.fnmatch(src, pattern):
             return name, [f.replace('{stem}', stem) for f in flags]
     sys.exit(f'error: no compiler for {src} in {CONFIG}')
-
-
-def write_flags():
-    table = rules()
-    for top, dirs, files in os.walk('src'):
-        for f in files:
-            if not f.endswith(('.c', '.s', '.S')):
-                continue
-            src = os.path.join(top, f)
-            name, flags = lookup(src, table)
-            line = ' '.join([name] + flags) + '\n'
-            path = f'build/{src}.flags'
-            if not os.path.exists(path) or open(path).read() != line:
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                with open(path, 'w') as out:
-                    out.write(line)
 
 
 def fix_symtab(obj):
@@ -98,57 +78,41 @@ def fix_symtab(obj):
 
 
 def main():
-    if sys.argv[1:] == ['--flags']:
-        write_flags()
-        return
     os.environ['GLIBC_TUNABLES'] = GLIBC_TUNABLES
     if len(sys.argv) != 3:
-        sys.exit('usage: cc.py <src.c|src.s|src.S> <obj.o>\n       cc.py --flags')
+        sys.exit('usage: cc.py <src.c|src.s|src.S> <obj.o>')
     src, obj = sys.argv[1:3]
     name, flags = lookup(src)
     os.makedirs(os.path.dirname(obj), exist_ok=True)
+    gcc = driver(name)
     if src.endswith(('.s', '.S')):    # an assembly source; the driver preprocesses a .S
-        run(driver(name) + flags + ['-c', src, '-o', obj])
+        run(gcc + flags + ['-c', src, '-o', obj])
         fix_symtab(obj)
         return
-    # "cc+as": compile with the first toolchain, assemble with the second
-    name, _, as_name = name.partition('+')
-    gcc = driver(name)
     if name.startswith('iop-'):
         incs = ('include/iop', 'include/common')
     elif name.startswith('kit-'):
         incs = ('src/sbios', 'include/common')
     else:
         incs = ('include', 'include/sce', 'include/common', 'src', 'src/sunrpc')
-    common = flags + ['-I' + os.path.abspath(d) for d in incs] + ['-Wp,-MD,' + os.path.abspath(obj) + '.d']
-    # The SCE libraries were built in the directory of each library: their
-    # __FILE__ is the bare file name (the assertions of libscf.c).
-    cwd = os.path.dirname(src) if src.startswith('src/sce/') else None
-    source = os.path.relpath(src, cwd or '.')
-    if as_name:
-        asm = obj[:-2] + '.s'
-        run(gcc + common + ['-S', source, '-o', os.path.abspath(asm)], cwd)
-        run(driver(as_name) + flags + ['-c', asm, '-o', obj])
-    else:
-        run(gcc + common + ['-c', source, '-o', os.path.abspath(obj)], cwd)
-    write_deps(obj, cwd)
+    run(gcc + flags + ['-I' + d for d in incs] + ['-Wp,-MD,' + obj + '.d', '-c', src, '-o', obj])
+    write_deps(obj)
     fix_symtab(obj)
 
 
-def run(cmd, cwd=None):
-    if subprocess.run(cmd, cwd=cwd).returncode:
+def run(cmd):
+    if subprocess.run(cmd).returncode:
         sys.exit(1)
 
 
-def write_deps(obj, cwd):
+def write_deps(obj):
     """Write the dependencies the preprocessor gave (<obj>.d) again for make: obj depends on its
-    source and headers, named from the top of the tree (the preprocessor names the target after
-    the source, and a header from where it ran), and each header is a target of its own without
-    prerequisites, so that removing one does not stop the build."""
+    source and headers (the preprocessor names the target after the source), and each header is a
+    target of its own without prerequisites, so that removing one does not stop the build."""
     dep = obj + '.d'
     with open(dep) as f:
         paths = f.read().replace('\\\n', ' ').split(':', 1)[1].split()
-    files = list(dict.fromkeys(os.path.relpath(os.path.join(cwd or '.', p)) for p in paths))
+    files = list(dict.fromkeys(os.path.normpath(p) for p in paths))
     with open(dep, 'w') as f:
         f.write(f'{obj}: {" ".join(files)}\n')
         f.writelines(f'{h}:\n' for h in files[1:])
