@@ -818,10 +818,6 @@ static int ata_init_devices(ata_devinfo_t *devinfo)
 		ata_device_set_transfer_mode(i, ATA_XFER_MODE_UDMA, ATA_UDMA4);
 		ata_device_smart_enable(i);
 		sceAtaIdle(i, 0xff);   /* standby after 21 min 15 s */
-		if (sceAtaGetSceId(i, ata_param)) {
-			printf("ATA: error: This is not SCE genuine Hdd\n");
-			memset(&devinfo[i], 0, sizeof(ata_devinfo_t));
-		}
 	}
 	return 0;
 }

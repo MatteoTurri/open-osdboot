@@ -167,9 +167,7 @@ int auth_image_build(u_char *buf, u_int size, u_int len)
 	if (sceCdRI(ilink, &stat) != 1 || stat != 0) {
 		goto fail;
 	}
-	if (sys1_get_key(&key) < 0) {
-		goto fail;
-	}
+	memset(&key, 0, sizeof(key)); /* the Sys1 key needs a Sony disk: none */
 	if (key_image_build(buf, size, len, hdr, sizeof(hdr), key.data, guid, model, ilink, (u_char *)&clock) < 0) {
 		goto fail;
 	}

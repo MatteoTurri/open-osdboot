@@ -25,6 +25,7 @@
 #define LD_DEBUG
 #define MODULE_DEBUG
 #define RELOC_DEBUG
+#define DEV9_DEBUG
 
 /* The color of the whole screen at each step before the boot screen
    shows the log, 0xBBGGRR: a hang leaves the color of its step. */

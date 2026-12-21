@@ -98,7 +98,9 @@ typedef struct {
 
 void ld_thread(void *arg);
 static int ld_read(struct loader *ld, FIO *fp, char *buf, int len);
+#ifdef LD_DEBUG
 int ld_crc_check(struct loader *ld, gzFile gz);
+#endif
 unsigned int ld_load_elf(struct loader *ld, gzFile gz);
 int ld_load_initrd(struct loader *ld, FIO *fp);
 
@@ -647,6 +649,7 @@ static int ld_load_section(struct loader *ld, gzFile gz, Elf32_Shdr *sh)
 	return 0;
 }
 
+#ifdef LD_DEBUG
 /* Checks the CRC stored in the last four bytes of the image, big-endian. */
 int ld_crc_check(struct loader *ld, gzFile gz)
 {
@@ -676,6 +679,7 @@ int ld_crc_check(struct loader *ld, gzFile gz)
 	DPRINTF(("ld_crc_check: crc %08x, image %08x\n", crc, sum));
 	return sum == crc;
 }
+#endif
 
 /* Reads the kernel ELF image from gz into the buffer, by sections.
    Returns its entry point, or 0. */
@@ -683,10 +687,10 @@ unsigned int ld_load_elf(struct loader *ld, gzFile gz)
 {
 	int i;
 
-	if (!ld_crc_check(ld, gz)) {
-		LD_ERROR(ld, TXT_KERNEL_CRC, ld->kernel);
-		return 0;
-	}
+#ifdef LD_DEBUG
+	/* Only Sony's kernel ends with its CRC: a debug build shows whether it matches. */
+	DPRINTF(("ld_load_elf: CRC %s\n", ld_crc_check(ld, gz) ? "ok" : "differs"));
+#endif
 	if (ld_gzread(ld, gz, (char *)&ld_ehdr, sizeof(ld_ehdr)) != sizeof(ld_ehdr)) {
 		LD_ERROR(ld, TXT_ELF_HEADER, ld->kernel);
 		return 0;

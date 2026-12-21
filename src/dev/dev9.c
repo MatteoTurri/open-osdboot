@@ -96,9 +96,6 @@
 #define DEV9_POWER_DELAY    1000000
 #define DEV9_CIS_DELAY      20000000    /* from ready to the read of the CIS */
 #define CIS_RETRY_BASE      1000000
-#define DEV9_MAX_RETRIES    5       /* of the Ethernet self test */
-#define DEV9_RETRY_STEPS    1000    /* delay calls per failed test */
-#define DEV9_RETRY_DELAY    1000
 #define DEV9_CIS_TRIES      8
 #define DEV9_CIS_MIN_TUPLES 5       /* known tuples that make a CIS look good */
 
@@ -180,11 +177,6 @@ static void dev9_card_power(int vcc_5v, int type)
 	dev9_delay(DEV9_POWER_DELAY);
 }
 
-static void dev9_power_off(void)
-{
-	DEV9_REG16(DEV9_R_POWER) = 0;
-}
-
 static void dev9_set_1460(int val)
 {
 	DEV9_REG16(DEV9_R_1460) = val;
@@ -212,11 +204,12 @@ int dev9_type(void)
 	return type;
 }
 
-/* Returns a DEV9_CARD_* code or -1 after repeated Ethernet failures.
-   Only the PCMCIA slot needs a card information structure (CIS). */
+/* Returns a DEV9_CARD_* code. Only the PCMCIA slot needs a card
+   information structure (CIS). The Ethernet part is not tested: the test
+   fails on adapters not made by Sony, and the kernel sets it up itself. */
 int dev9_probe(int type)
 {
-	int found, powered, result, retry;
+	int found, powered, result;
 	int bad, tries, known, vcc_5v, ntuples, k, i, j;
 	unsigned short stat;
 	volatile unsigned short *attr;
@@ -229,8 +222,6 @@ int dev9_probe(int type)
 
 	fast = 0;
 	intmask = 0;
-	retry = 0;
-again:
 	result = DEV9_CARD_NONE;
 	bad = 0;
 	found = 0;
@@ -256,6 +247,9 @@ again:
 			DPRINTF(("dev9_probe: device already powered\n"));
 			cpu_set_status(dev9_kstatus);
 		} else {
+			cpu_set_status(dev9_status);
+			DPRINTF(("dev9_probe: powering the device on\n"));
+			cpu_set_status(dev9_kstatus);
 			DEV9_REG16(DEV9_R_POWER) = 0;
 			DEV9_REG16(DEV9_R_POWER) = EXPBAY_POWER_START;
 			cpu_set_status(dev9_status);
@@ -269,21 +263,7 @@ again:
 		}
 		dev9_init(type, 0);
 		result = DEV9_CARD_HDD_ETHER;
-		cpu_set_status(dev9_status);
-		if (smap_test() == 0) {
-			goto done;
-		}
-		retry++;
-		cpu_set_status(dev9_kstatus);
-		DEV9_REG16(DEV9_R_POWER) = 0;
-		cpu_set_status(dev9_status);
-		if (retry >= DEV9_MAX_RETRIES) {
-			return -1;
-		}
-		for (j = 0; j < retry * DEV9_RETRY_STEPS; j++) {
-			delay(DEV9_RETRY_DELAY);
-		}
-		goto again;
+		goto done;
 	} else {
 		if (type == DEV9_TYPE_PCMCIA1) {
 			DEV9_REG16(DEV9_R_1476) = 1;
@@ -429,22 +409,6 @@ cis_done:
 	}
 	dev9_init(type, powered);
 	result = DEV9_CARD_HDD_ETHER;
-	cpu_set_status(dev9_status);
-	if (smap_test() == 0) {
-		goto done;
-	}
-	retry++;
-	cpu_set_status(dev9_kstatus);
-	dev9_power_off();
-	DEV9_REG16(DEV9_R_1474) = 0;
-	cpu_set_status(dev9_status);
-	if (retry >= DEV9_MAX_RETRIES) {
-		return -1;
-	}
-	for (j = 0; j < retry * DEV9_RETRY_STEPS; j++) {
-		delay(DEV9_RETRY_DELAY);
-	}
-	goto again;
 done:
 	cpu_set_status(dev9_status);
 	return result;
@@ -453,6 +417,11 @@ done:
 static void dev9_init(int type, int powered)
 {
 	int rev;
+#ifdef DEV9_DEBUG
+	/* SPEED register 0x20 before and after writing 1 to it: 1 on Sony's
+	   adapters, ps2sdk takes another value for a clone */
+	int reg20 = 0, reg20_after = 0;
+#endif
 
 	cpu_set_status(dev9_status);
 	DPRINTF(("dev9_init: type %d, powered %d\n", type, powered));
@@ -476,12 +445,23 @@ static void dev9_init(int type, int powered)
 		DEV9_REG16(DEV9_R_POWER) &= ~1;
 	}
 	if (type == DEV9_TYPE_EXPBAY) {
+#ifdef DEV9_DEBUG
+		reg20 = *(volatile unsigned short *)(SPD_BASE + SPD_R_20);
+#endif
 		SPD_REG8(SPD_R_20) = 1;
+#ifdef DEV9_DEBUG
+		reg20_after = *(volatile unsigned short *)(SPD_BASE + SPD_R_20);
+#endif
 		DEV9_REG16(DEV9_R_1464) = type;
 	}
 	rev = SPD_REG8(SPD_R_REV);
 	cpu_set_status(dev9_status);
 	DPRINTF(("dev9_init: SPEED revision %x\n", rev));
+#ifdef DEV9_DEBUG
+	if (type == DEV9_TYPE_EXPBAY) {
+		DPRINTF(("dev9_init: SPEED register 0x20 %04x, then %04x\n", reg20, reg20_after));
+	}
+#endif
 	cpu_set_status(dev9_kstatus);
 	SPD_REG8(SPD_R_66) = 1;
 	SPD_REG8(SPD_R_IF_CTRL) = SPD_IF_INIT;
