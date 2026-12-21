@@ -1,0 +1,19 @@
+# The sources of the SBIOS (mod234_ee), in the order they are linked.
+src/sbios/start.s
+src/sbios/sbios.c
+src/sbios/halt.c
+src/sbios/dve.c
+src/sbios/gscrt.c
+src/sbios/console.c
+src/sbios/kernel.c
+src/sbios/sifdma.c
+src/sbios/sifcmd.c
+src/sbios/sifrpc.c
+src/sbios/iopheap.c
+src/sbios/pad.c
+src/sbios/mc.c
+src/sbios/sound.c
+src/sbios/cdvd.c
+src/sbios/cache.s
+src/sbios/remocon.c
+src/sbios/remocon2.c

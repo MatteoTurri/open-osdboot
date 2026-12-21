@@ -1,0 +1,87 @@
+# Compiler and flags of each C source and of the assembly sources outside
+# src/iop, by path; the first matching pattern wins.
+# Compilers live in docker/toolchain/<name> (make toolchain). "cc+as" compiles
+# with the first toolchain and assembles its output with the second one's driver.
+# {stem} in the flags stands for the name of the source without its directory
+# and extension.
+#
+# ee-gcc2.96-001003 is the first 2.96 release, of June 2001, assembler included.
+# The versioned SCE libraries (2300 to 2340) come from cc1 2.9-ee-991111 but
+# were assembled by a later gas, which fills the branch delay slots the compiler
+# leaves open (with volatile accesses too) and knows that the R5900 needs no nop
+# after mfc0; the assembler of 2.96-ee-001003-1 stands in for it, and the June
+# one for kprintf.c, where that gas still put a nop between a floating point
+# compare and its branch.
+#
+# The LoadExecPS2 replacements the launcher copies into OSDSYS 1.00 and 1.01
+# come from the cc1 of the SCE libraries, not from the one of the launcher.
+#
+# newlib is configured as for the r5900 (SIZE_T_SMALLER_THAN_LONG, 16-byte
+# malloc alignment), with the system calls named without the underscore
+# (MISSING_SYSCALL_NAMES), as newlib does for a target it has no system
+# directory for: libkernl defines write, read, sbrk and the others.
+#
+# The IOP modules come from the cc1 of the IOP compiler, gcc 2.8.1. DMARELAY,
+# IOPINTR, USBKB, BBSYS101, BBSYS102, BBSYS103 and LIBSD were assembled by its
+# gas, which moves the second half of a `la` into the delay slot of a `jal`;
+# ATAD, DEV9, HDD, RMMAN, STDIO, ROMDRV, TIMEMANI, SIFMAN, SIFCMD, SIO2MAN,
+# SYSCLIB, IOMAN, FILEIO, THREADMAN, LOADCORE, LOADFILE, MODLOAD, UDNL, CDVDMAN,
+# CDVDFSV, CDVDSTM, MCMAN, PFS, USBD and PADMAN by another one, which leaves those
+# slots and those after volatile stores empty: the 2.9-ee-991111
+# assembler, kept to the R3000 load delays, stands in for it, the default of
+# src/iop below. RMMAN2, MCSERV, EESYNC and EESYNC2 assemble the same with both.
+# LIBSD was built with headers of its own, whose <stdarg.h> reads an argument
+# through the pointer already advanced past it: its directory comes first in
+# the include path.
+#
+# Every EE assembler here gives the same bytes for the assembly sources of the
+# EE programs, and aligns a section to the largest .align it holds. They are
+# assembled by the June tool chain, as the C around them, libkernl's by the
+# assembler of 2.96-ee-001003-1, as the rest of that library; the .S files
+# (newlib's R5900 routines) go through the preprocessor first. The assembly
+# sources of the IOP modules are assembled by the Makefile with IOP_AS, not
+# through this file; the IOP code osdboot sends to the IOP (src/boot/lbbyee.s)
+# by the IOP compiler's assembler, which makes a `move` an `addu`.
+#
+# The wrapper of OSDBOOT.ELF (src/wrapper) comes from the June tool chain as
+# well, optimized for size and with the default small data size (8): its delta
+# is in .sdata.
+#
+# The SBIOS comes from the PS2 Linux Kit's tool chain (gcc 2.95.2 and binutils
+# 2.9EE for mipsEEel-linux, o32), with the flags of the Kit's kernel.
+#
+# pattern                     compiler                              flags
+src/sbios/*                   kit-gcc2.95.2                         -O2 -G 0 -mno-abicalls -fno-pic -mcpu=r5900 -mips2
+src/boot/lbbyee.s             iop-gcc2.8.1                          -G0
+src/wrapper/*.c               ee-gcc2.96-001003                     -Os
+src/sce/libkernl/*.s          ee-gcc2.96-001003-1                   -G0
+src/*.[sS]                    ee-gcc2.96-001003                     -G0
+src/sce/libgraph/*            ee-gcc2.96-001003                     -O2 -G0
+src/sce/libcdvd/*             ee-gcc2.96-001003                     -O2 -G0
+src/sce/libkernl/kprintf.c    ee-gcc2.9-991111+ee-gcc2.96-001003    -O2 -G0
+src/sce/*                     ee-gcc2.9-991111+ee-gcc2.96-001003-1  -O2 -G0
+src/launcher/osd10?.c         ee-gcc2.9-991111                      -O2 -G0
+src/launcher/*                ee-gcc2.96-001003                     -O2 -G0 -fno-optimize-sibling-calls
+src/zlib/gzio.c               ee-gcc2.96-001003                     -O2 -G0 -DZ_BUFSIZE=4096
+src/libgcc/*_[ds]f*.c         ee-gcc2.96-001003                     -O2 -G0 -g -Isrc/libc/include -DIN_LIBGCC2 -DFINE_GRAINED_LIBRARIES -DL{stem}
+src/libgcc/_*.c               ee-gcc2.96-001003                     -O2 -G0 -g -Isrc/libc/include -DIN_LIBGCC2 -DL{stem}
+src/libgcc/*                  ee-gcc2.96-001003                     -O2 -G0 -g -Isrc/libc/include -DIN_LIBGCC2
+src/libc/stdlib/mallocr.c     ee-gcc2.96-001003                     -O2 -G0 -g -Isrc/libc/include -DMALLOC_ALIGNMENT=16 -DSIZE_T_SMALLER_THAN_LONG -DMISSING_SYSCALL_NAMES -DINTERNAL_NEWLIB -DDEFINE_MALLOC
+src/libc/stdlib/callocr.c     ee-gcc2.96-001003                     -O2 -G0 -g -Isrc/libc/include -DMALLOC_ALIGNMENT=16 -DSIZE_T_SMALLER_THAN_LONG -DMISSING_SYSCALL_NAMES -DINTERNAL_NEWLIB -DDEFINE_CALLOC
+src/libc/stdlib/freer.c       ee-gcc2.96-001003                     -O2 -G0 -g -Isrc/libc/include -DMALLOC_ALIGNMENT=16 -DSIZE_T_SMALLER_THAN_LONG -DMISSING_SYSCALL_NAMES -DINTERNAL_NEWLIB -DDEFINE_FREE
+src/libc/stdio/vfiprintf.c    ee-gcc2.96-001003                     -O2 -G0 -g -Isrc/libc/include -DMALLOC_ALIGNMENT=16 -DSIZE_T_SMALLER_THAN_LONG -DMISSING_SYSCALL_NAMES -DINTEGER_ONLY
+src/libc/*                    ee-gcc2.96-001003                     -O2 -G0 -g -Isrc/libc/include -DMALLOC_ALIGNMENT=16 -DSIZE_T_SMALLER_THAN_LONG -DMISSING_SYSCALL_NAMES
+src/libm/*                    ee-gcc2.96-001003                     -O2 -G0 -g -Isrc/libc/include -Isrc/libm/common
+src/iop/bbsys101/driver.c     iop-gcc2.8.1                          -O0 -G8
+src/iop/bbsys*/*              iop-gcc2.8.1                          -O0 -G0
+src/iop/osdsdrdrv/*           iop-gcc2.8.1                          -O0 -G0
+src/iop/usbkb/*               iop-gcc2.8.1                          -O0 -G0
+src/iop/dmarelay/*            iop-gcc2.8.1                          -O2 -G0
+src/iop/iopintr/*             iop-gcc2.8.1                          -O2 -G0
+src/iop/modhsyn/*             iop-gcc2.8.1                          -O2 -G0 -mcpu=r3000
+src/iop/modmidi/*             iop-gcc2.8.1                          -O2 -G0 -mcpu=r3000
+src/iop/libsd/*               iop-gcc2.8.1                          -O2 -G0 -Isrc/iop/libsd
+src/iop/pfs/_*.c              iop-gcc2.8.1+ee-gcc2.9-991111         -O2 -G0 -mcpu=r3000 -fexceptions -DIN_LIBGCC2 -Dinhibit_libc -Iinclude
+src/iop/usbd/version.c        iop-gcc2.8.1+ee-gcc2.9-991111         -O2 -G8 -mcpu=r3000
+src/iop/*                     iop-gcc2.8.1+ee-gcc2.9-991111         -O2 -G0 -mcpu=r3000
+src/*                         ee-gcc2.96-001003                     -O2 -G0

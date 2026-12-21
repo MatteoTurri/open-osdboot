@@ -1,0 +1,11 @@
+// Address halves the disassembler cannot pair by itself: a %hi loaded on one
+// path and completed by a %lo after a join.
+// sce/libkernl/eeloadfile: &lf_cd, %hi before the copy loop
+rom:0x35A28 reloc:MIPS_HI16 symbol:lf_cd
+rom:0x35C30 reloc:MIPS_HI16 symbol:lf_cd
+rom:0x3604C reloc:MIPS_HI16 symbol:lf_cd
+// libc/stdlib/dtoa: tens[ilim - 1], the table of mprec
+rom:0x41FFC reloc:MIPS_HI16 symbol:__mprec_tens addend:-0x8
+rom:0x42004 reloc:MIPS_LO16 symbol:__mprec_tens addend:-0x8
+rom:0x420F0 reloc:MIPS_HI16 symbol:__mprec_tens addend:-0x8
+rom:0x420F8 reloc:MIPS_LO16 symbol:__mprec_tens addend:-0x8

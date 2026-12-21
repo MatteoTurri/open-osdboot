@@ -1,0 +1,4 @@
+# The image copies nothing from docker/: keep the compilers out of the build context.
+toolchain/
+ee-as/
+kit/

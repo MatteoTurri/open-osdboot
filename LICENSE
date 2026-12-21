@@ -1,0 +1,56 @@
+MIT License
+
+Copyright (c) 2026 Matteo Turri
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+Scope. This license covers the work written for this project: the tools
+(tools/), the build files (Makefile, docker/, config/), the minimal standard
+headers and the assembler macros in include/ (not include/sce/), and the
+documentation (README.md, docs/).
+
+It does not cover:
+- osdboot's own code, the launcher and the SCE libraries in src/ (src/boot,
+  src/fs, src/dev, src/gfx, src/ui, src/auth, src/launcher, src/sce): a
+  reconstruction of programs by Sony Computer Entertainment. No rights over
+  them are claimed or granted.
+- include/sce/: a reconstruction of the parts of Sony's SDK headers that this
+  code uses. No rights over them are claimed or granted.
+- The third-party code in src/, which keeps its own license (docs/upstream.md
+  gives the origin of each):
+  - src/zlib: zlib 1.1.4, under the zlib license;
+  - src/libc, src/libm: newlib, under the BSD-style licenses of its files and
+    the fdlibm notice. Sony's changes for the threads of the EE kernel are
+    not newlib's and are not covered by its licenses: the recursive lock of
+    src/libc/stdlib/mlock.c, the lock calls of malloc, free and calloc
+    (src/libc/stdlib/malloc.c, calloc.c) and their prototypes in
+    src/libc/include/malloc.h, a reconstruction of Sony's code like the
+    sources above;
+  - src/libgcc: libgcc of gcc, under the GNU GPL version 2 or later with its
+    exception for programs linked with it;
+  - src/sunrpc: the XDR routines of Sun RPC from glibc 2.2.4, under the Sun
+    RPC license;
+  - the XXTEA routine in src/auth/encpack.c: the public reference code of
+    D. J. Wheeler and R. M. Needham.
+- The Sony compilers and the other tools the build downloads, under their own
+  licenses.
+- The original executable and every byte extracted from it, which never enter
+  this repository.

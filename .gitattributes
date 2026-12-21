@@ -1,0 +1,2 @@
+# Files whose bytes go into the build as they are
+config/iop/*/IOPBTCONF -text

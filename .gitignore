@@ -1,0 +1,19 @@
+# Original binaries (Sony copyright): never commit them
+orig/
+*.elf
+*.ELF
+*.XLF
+*.bin
+*.irx
+
+# Generated
+asm/
+assets/
+build/
+expected/
+
+# Downloaded toolchain
+docker/toolchain/
+
+__pycache__/
+.venv/

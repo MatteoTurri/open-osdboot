@@ -1,0 +1,37 @@
+# The files of modrt, the IOP reset image osdboot runs with, in the order of its
+# ROMDIR (tools/iopimg.py pack): the name, the date of the file and, where it
+# is not the version of the module's ModuleInfo, the version the image gives
+# the module (major.minor, as 2.00). RESET, ROMDIR and EXTINFO are made by the
+# packer, IOPBTCONF is the file next to this one and the modules are those
+# built here.
+RESET       2003-08-13
+ROMDIR
+EXTINFO
+IOPBTCONF   2003-08-13
+SIFCMD      2003-08-13
+FILEIO      2003-08-13
+LOADFILE    2003-08-13
+CDVDMAN     2002-02-07
+CDVDFSV     2002-02-07
+IOMAN       2003-08-13
+LOADCORE    2003-08-13
+STDIO       2003-08-13
+SYSCLIB     2003-08-13
+MODLOAD     2003-08-13
+ROMDRV      2003-08-13
+SIFMAN      2003-08-13
+THREADMAN   2003-08-13
+TIMEMANI    2003-08-13
+SIO2MAN     2001-12-03
+MCMAN       2001-12-03
+MCSERV      2001-12-03
+PADMAN      2001-12-03
+USBD        2001-12-03
+USBKB       2001-12-03
+DEV9        2002-03-01
+ATAD        2002-03-01
+HDD         2002-03-01
+PFS         2002-03-01
+BBSYS101    2003-08-13
+EESYNC      2001-03-02
+EESYNC2     2002-02-07
