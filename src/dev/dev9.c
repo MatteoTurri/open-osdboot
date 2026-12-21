@@ -21,6 +21,7 @@
 #define DEV9_REG16(off)     (*(volatile unsigned short *)(DEV9_BASE + (off)))
 #define DEV9_REG32(off)     (*(volatile unsigned int *)(DEV9_BASE + (off)))
 #define SPD_REG8(off)       (*(volatile unsigned char *)(SPD_BASE + (off)))
+#define SPD_REG16(off)      (*(volatile unsigned short *)(SPD_BASE + (off)))
 
 /* The AIF forwards the card interrupt on a development machine. */
 #define AIF_REGBASE         0xb8000000
@@ -96,6 +97,9 @@
 #define DEV9_POWER_DELAY    1000000
 #define DEV9_CIS_DELAY      20000000    /* from ready to the read of the CIS */
 #define CIS_RETRY_BASE      1000000
+#define DEV9_MAX_RETRIES    5       /* of the Ethernet self test */
+#define DEV9_RETRY_STEPS    1000    /* delay calls per failed test */
+#define DEV9_RETRY_DELAY    1000
 #define DEV9_CIS_TRIES      8
 #define DEV9_CIS_MIN_TUPLES 5       /* known tuples that make a CIS look good */
 
@@ -121,6 +125,9 @@ static unsigned char dev9_cis[DEV9_CIS_SIZE];
    off, in which the device registers are reached. */
 static unsigned int dev9_status;
 static unsigned int dev9_kstatus;
+
+/* Set by dev9_init for an adapter not made by Sony in the expansion bay. */
+static int dev9_third_party;
 
 /* The start of the CIS of the HDD & Ethernet unit. */
 /* clang-format off */
@@ -177,6 +184,11 @@ static void dev9_card_power(int vcc_5v, int type)
 	dev9_delay(DEV9_POWER_DELAY);
 }
 
+static void dev9_power_off(void)
+{
+	DEV9_REG16(DEV9_R_POWER) = 0;
+}
+
 static void dev9_set_1460(int val)
 {
 	DEV9_REG16(DEV9_R_1460) = val;
@@ -204,12 +216,13 @@ int dev9_type(void)
 	return type;
 }
 
-/* Returns a DEV9_CARD_* code. Only the PCMCIA slot needs a card
-   information structure (CIS). The Ethernet part is not tested: the test
-   fails on adapters not made by Sony, and the kernel sets it up itself. */
+/* Returns a DEV9_CARD_* code or -1 after repeated Ethernet failures.
+   Only the PCMCIA slot needs a card information structure (CIS). The
+   Ethernet test is skipped on an adapter not made by Sony: it always fails
+   there, and the kernel leaves the network of such an adapter off. */
 int dev9_probe(int type)
 {
-	int found, powered, result;
+	int found, powered, result, retry;
 	int bad, tries, known, vcc_5v, ntuples, k, i, j;
 	unsigned short stat;
 	volatile unsigned short *attr;
@@ -222,6 +235,8 @@ int dev9_probe(int type)
 
 	fast = 0;
 	intmask = 0;
+	retry = 0;
+again:
 	result = DEV9_CARD_NONE;
 	bad = 0;
 	found = 0;
@@ -263,7 +278,21 @@ int dev9_probe(int type)
 		}
 		dev9_init(type, 0);
 		result = DEV9_CARD_HDD_ETHER;
-		goto done;
+		cpu_set_status(dev9_status);
+		if (dev9_third_party || smap_test() == 0) {
+			goto done;
+		}
+		retry++;
+		cpu_set_status(dev9_kstatus);
+		DEV9_REG16(DEV9_R_POWER) = 0;
+		cpu_set_status(dev9_status);
+		if (retry >= DEV9_MAX_RETRIES) {
+			return -1;
+		}
+		for (j = 0; j < retry * DEV9_RETRY_STEPS; j++) {
+			delay(DEV9_RETRY_DELAY);
+		}
+		goto again;
 	} else {
 		if (type == DEV9_TYPE_PCMCIA1) {
 			DEV9_REG16(DEV9_R_1476) = 1;
@@ -409,6 +438,22 @@ cis_done:
 	}
 	dev9_init(type, powered);
 	result = DEV9_CARD_HDD_ETHER;
+	cpu_set_status(dev9_status);
+	if (smap_test() == 0) {
+		goto done;
+	}
+	retry++;
+	cpu_set_status(dev9_kstatus);
+	dev9_power_off();
+	DEV9_REG16(DEV9_R_1474) = 0;
+	cpu_set_status(dev9_status);
+	if (retry >= DEV9_MAX_RETRIES) {
+		return -1;
+	}
+	for (j = 0; j < retry * DEV9_RETRY_STEPS; j++) {
+		delay(DEV9_RETRY_DELAY);
+	}
+	goto again;
 done:
 	cpu_set_status(dev9_status);
 	return result;
@@ -417,10 +462,9 @@ done:
 static void dev9_init(int type, int powered)
 {
 	int rev;
+	int reg20 = 0;
 #ifdef DEV9_DEBUG
-	/* SPEED register 0x20 before and after writing 1 to it: 1 on Sony's
-	   adapters, ps2sdk takes another value for a clone */
-	int reg20 = 0, reg20_after = 0;
+	int reg20_after = 0;
 #endif
 
 	cpu_set_status(dev9_status);
@@ -445,12 +489,15 @@ static void dev9_init(int type, int powered)
 		DEV9_REG16(DEV9_R_POWER) &= ~1;
 	}
 	if (type == DEV9_TYPE_EXPBAY) {
-#ifdef DEV9_DEBUG
-		reg20 = *(volatile unsigned short *)(SPD_BASE + SPD_R_20);
-#endif
+		/* Sony's SPEED reads register 0x20 as 1; an adapter not made by
+		   Sony does not drive the upper byte, so a 16-bit read differs.
+		   Read before the write below: right after it, the upper byte
+		   still holds the zero just written. */
+		reg20 = SPD_REG16(SPD_R_20);
+		dev9_third_party = reg20 != 1;
 		SPD_REG8(SPD_R_20) = 1;
 #ifdef DEV9_DEBUG
-		reg20_after = *(volatile unsigned short *)(SPD_BASE + SPD_R_20);
+		reg20_after = SPD_REG16(SPD_R_20);
 #endif
 		DEV9_REG16(DEV9_R_1464) = type;
 	}
@@ -459,7 +506,8 @@ static void dev9_init(int type, int powered)
 	DPRINTF(("dev9_init: SPEED revision %x\n", rev));
 #ifdef DEV9_DEBUG
 	if (type == DEV9_TYPE_EXPBAY) {
-		DPRINTF(("dev9_init: SPEED register 0x20 %04x, then %04x\n", reg20, reg20_after));
+		DPRINTF(("dev9_init: SPEED register 0x20 %04x, then %04x: %s\n", reg20, reg20_after,
+		    dev9_third_party ? "third-party adapter" : "Sony adapter"));
 	}
 #endif
 	cpu_set_status(dev9_kstatus);

@@ -120,8 +120,19 @@ int dev9_init(void)
 }
 
 /*
+ * Sony's SPEED reads register 0x20 as 1 in the expansion bay; an adapter not
+ * made by Sony does not drive the upper byte, so a 16-bit read differs.
+ * Nothing in this driver writes the register there.
+ */
+static int speed_is_third_party(void)
+{
+	return dev9type == DEV9_TYPE_EXPBAY && SPD_REG16(SPD_R_20) != 1;
+}
+
+/*
  * Powers the card and checks that it is a SPEED. While its SMAP fails the
- * check, powers it off and starts again, without a limit.
+ * check, powers it off and starts again, without a limit. An adapter not
+ * made by Sony skips the check, which it always fails.
  */
 int speed_device_init(void)
 {
@@ -141,7 +152,7 @@ again:
 		Dev9CardStop();
 		return -1;
 	}
-	if (smap_device_probe()) {
+	if (!speed_is_third_party() && smap_device_probe()) {
 		Dev9CardStop();
 		DelayThread(SMAP_PROBE_RETRY_DELAY);
 		goto again;
