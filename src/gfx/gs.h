@@ -59,5 +59,6 @@ int gs_draw_cell(struct cell *c, int x, int y);
 void gs_draw_glyph(struct cell *c, struct gs_screen *g, int x, int y, int w, int h, unsigned char **data, int format);
 void pkt_reset(void);
 void pkt_send(void);
+void gs_fill(int color);
 
 #endif /* GS_H */

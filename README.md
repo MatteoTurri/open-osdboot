@@ -36,6 +36,11 @@ make setup    # build image and compilers, a few minutes
 make          # build/OSDBOOT.ELF
 ```
 
+`make DEBUG=1` builds a version that shows its log on the screen. Until the IOP is reset and the
+log can be drawn, the whole screen takes the color of each step: magenta (the wrapper), blue
+(osdboot starts), yellow (IOP reset), green (IOP back). On an error it stops, with the message in
+the log or a red screen. `make` without `DEBUG=1` goes back to the normal build.
+
 ## License
 
 The tools, build files and documentation are MIT ([`LICENSE`](LICENSE)). The decompiled sources

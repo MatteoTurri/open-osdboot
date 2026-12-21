@@ -555,6 +555,15 @@ int gs_draw_screen(struct cell *cells)
 	return 0;
 }
 
+#if OSDBOOT_DEBUG
+/* Shows color alone on the whole display, 0xBBGGRR: both read circuits off. */
+void gs_fill(int color)
+{
+	*GS_PMODE = SCE_GS_SET_PMODE(0, 0, 1, 0, 0, 0, 0);
+	*GS_BGCOLOR = color;
+}
+#endif
+
 /* Sets up a font from its glyphs; the code '?' is shown for missing codes. */
 int font_init(struct font *font, int w, int h, struct glyph *glyphs, int count)
 {

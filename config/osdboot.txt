@@ -11,6 +11,7 @@ src/dev/smap.c
 src/ui/ui.c
 src/ui/widget.c
 src/gfx/font.c
+src/gfx/dbgfont.c
 src/gfx/gs.c
 src/boot/loader.c
 src/boot/icache.s

@@ -5,6 +5,9 @@
 
 #include <eetypes.h>
 #include <eekernel.h>
+#include <eeregs.h>
+#include <libgraph.h>
+#include "boot/dbg.h"
 
 #ifdef WRAPPER_DEBUG
 #include <stdio.h>
@@ -34,6 +37,10 @@ int main(void)
 	char *start, *end;
 	int words, remaining;
 
+#if OSDBOOT_DEBUG
+	*GS_PMODE = SCE_GS_SET_PMODE(0, 0, 1, 0, 0, 0, 0);
+	*GS_BGCOLOR = DBG_COLOR_WRAPPER;
+#endif
 	DPRINTF(("wrapper: image %08x-%08x\n", (u_int)image_start, (u_int)image_end));
 	start = image_start;
 	end = image_end;

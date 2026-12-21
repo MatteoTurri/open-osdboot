@@ -168,6 +168,9 @@ void boot_splash(int display)
 	ui_input_init(&boot_ui);
 	scr_printf_at(&boot_ui.scr, col, row, ATTR(UI_WHITE, UI_BLACK), s);
 	ui_getkey(&boot_ui, ui_nowait);
+#if OSDBOOT_DEBUG
+	dbg_attach(&boot_ui.scr);
+#endif
 }
 
 /* Appends s to the strings built at p, up to end. */

@@ -94,7 +94,7 @@ def main():
     elif name.startswith('kit-'):
         incs = ('src/sbios', 'include/common')
     else:
-        incs = ('include', 'include/sce', 'include/common', 'src', 'src/sunrpc')
+        incs = ('include', 'include/sce', 'include/common', 'src', 'src/sunrpc', 'build/include')
     run(gcc + flags + ['-I' + d for d in incs] + ['-Wp,-MD,' + obj + '.d', '-c', src, '-o', obj])
     write_deps(obj)
     fix_symtab(obj)

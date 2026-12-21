@@ -36,5 +36,6 @@ struct font {
 struct font *font_builtin(void);
 int font_init(struct font *font, int w, int h, struct glyph *glyphs, int count);
 int font_glyph(struct font_map *map, int code);
+int dbgfont_glyphs(struct glyph *glyphs);
 
 #endif /* FONT_H */

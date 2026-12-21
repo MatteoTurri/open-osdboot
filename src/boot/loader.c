@@ -316,6 +316,8 @@ int ld_boot(struct loader *ld, struct ps2_bootinfo *bi, struct reloc_info *sbios
 	}
 	__asm__ volatile("move %0, $sp" : "=r"(sp));
 	DPRINTF(("ld_boot: sp %08x, boot info at %08x\n", sp, addr));
+	DPRINTF(
+	    ("ld_boot: kernel %08x-%08x, entry %08x, SBIOS at %08x\n", ld->lo, ld->hi, ld->entry, (u_int)sbios_addr));
 
 	dbg_clrflags(~DBG_SIO);
 	cpu_set_status(cpu_get_status() & ~SR_KERNEL_DI);

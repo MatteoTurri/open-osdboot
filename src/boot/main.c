@@ -3,7 +3,9 @@
  * boot fails.
  */
 
+#include <stdarg.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <string.h>
 #include <eekernel.h>
 #include <sifdev.h>
@@ -21,11 +23,11 @@
 #define PDIOC_CLOSEALL  0x5003
 #define HDIOC_DEV9OFF   0x4806
 
-#ifndef MAIN_DEBUG
-#define MAIN_DEBUG      0
+#ifdef MAIN_DEBUG
+#define DPRINTF(args)   dbg_printf args
+#else
+#define DPRINTF(args)   do { } while (0)
 #endif
-
-#define DPRINTF(args)   do { if (MAIN_DEBUG) dbg_printf args; } while (0)
 
 /* the main thread runs above the loader thread */
 #define MAIN_THREAD_PRIO        1
@@ -48,10 +50,32 @@ struct mem_entry bootcnf_files[] = {
 };
 struct mem_dir bootcnf_dir = { bootcnf_files, ARRAY_COUNT(bootcnf_files) };
 
-/* Stops the HDD and goes back to the browser, which reports the error. */
+/* Stops the HDD and goes back to the browser, which reports the error. A
+   debug build stops instead, with the error in the log. */
 void boot_abort(const char *fmt, ...)
 {
 	static char *const argv[] = { "BootError", "EXEC_HDD_MODULE" };
+#if OSDBOOT_DEBUG
+	char msg[BOOT_MSG_SIZE];
+	va_list ap;
+	int n;
+
+	va_start(ap, fmt);
+	vsprintf(msg, fmt, ap);
+	va_end(ap);
+	n = strlen(msg);
+	if (n > 0 && msg[n - 1] == '\n') {
+		msg[n - 1] = '\0';
+	}
+	dbg_printf("boot_abort: %.200s\n", msg);
+	if (boot_param.ld.msg[0] != '\0') {
+		dbg_printf("loader: %.200s\n", boot_param.ld.msg);
+	}
+	if (boot_param.msg[0] != '\0') {
+		dbg_printf("boot: %.200s\n", boot_param.msg);
+	}
+	dbg_halt();
+#endif
 
 	pfs_umount(&boot_param);
 	sceDevctl("pfs:", PDIOC_CLOSEALL, NULL, 0, NULL, 0);
@@ -78,6 +102,9 @@ int main(int argc, char **argv)
 	char *kernel, *ramdisk, *module, *root;
 	int i;
 
+#if OSDBOOT_DEBUG
+	dbg_color(DBG_COLOR_MAIN);
+#endif
 	dbg_clrflags(DBG_CONSOLE);
 	dbg_clrflags(DBG_FLAG_01);
 	DPRINTF(("osdboot: run over the bootcnf!\n"));
@@ -143,8 +170,16 @@ int main(int argc, char **argv)
 	bootcnf_files[0].data = boot_cmdline;
 	bootcnf_files[0].size = strlen(boot_cmdline);
 
+	DPRINTF(("main: %.400s\n", boot_cmdline));
 	module_default(bp);
+#if OSDBOOT_DEBUG
+	dbg_color(DBG_COLOR_IOP);
+#endif
 	module_reboot_iop(bp, MODULE_RESET);
+#if OSDBOOT_DEBUG
+	dbg_color(DBG_COLOR_IOP_UP);
+#endif
+	DPRINTF(("main: IOP reset\n"));
 	boot_splash(bp->display);
 	vbl_fadeout(0);
 	vbl_fadein(gs_rate);
@@ -152,6 +187,7 @@ int main(int argc, char **argv)
 		(*osd_abort)("memfs_register failed\n");
 	}
 	boot_read_cnf(bp, FIO_MEM);
+	DPRINTF(("main: %d entries\n", bp->nentries));
 	if (bp->nentries == 0) {
 		(*osd_abort)("invalid entry\n");
 	}
@@ -163,6 +199,7 @@ int main(int argc, char **argv)
 	if (bp->menu != NULL) {
 		bp->menu(bp);
 	}
+	DPRINTF(("main: boot\n"));
 	ld_boot(&bp->ld, &bp->bootinfo, &bp->reloc);
 	(*osd_abort)("can't boot.\n");
 	return 0;

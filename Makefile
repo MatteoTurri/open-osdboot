@@ -11,7 +11,7 @@ STRIP   = mipsel-linux-gnu-strip
 
 .DELETE_ON_ERROR:
 
-.PHONY: all setup env venv toolchain build format format-check clean image orig-missing
+.PHONY: all setup env venv toolchain build format format-check clean image orig-missing FORCE
 
 all: build
 
@@ -58,8 +58,14 @@ build/orig/font.bin: $(if $(ORIG_ELF),$(ORIG_ELF),orig-missing) tools/extract.py
 orig-missing:
 	@echo "error: neither orig/OSDBOOT.ELF nor orig/osdboot.elf is there: see Building in README.md" >&2; exit 1
 
+# make DEBUG=1: the debug build, with the log on the screen (src/boot/dbg.h).
+DEBUG ?= 0
+ifeq ($(filter 0 1,$(DEBUG)),)
+$(error DEBUG must be 0 or 1, not '$(DEBUG)')
+endif
+
 # The build in the container, with as many jobs as it has processors.
-IMAGE_BUILD = make --no-print-directory -j$$(nproc) image
+IMAGE_BUILD = make --no-print-directory -j$$(nproc) image DEBUG=$(DEBUG)
 FORMAT_CHECK = python3 tools/format.py --check
 
 # Check the formatting and build build/OSDBOOT.ELF.
@@ -94,8 +100,15 @@ image: build/modrt.bin build/modlinux.bin build/OSDBOOT.ELF
 # also depends on the files it includes, as tools/cc.py lists them next to it (<obj>.d).
 -include $(shell find build/src -name '*.c.o.d' 2>/dev/null)
 
-build/%.c.o: %.c config/compilers.txt tools/cc.py tools/elf.py
+build/%.c.o: %.c config/compilers.txt tools/cc.py tools/elf.py | build/include/debug_build.h
 	python3 tools/cc.py $< $@
+
+# The choice of make DEBUG=1 for the sources, rewritten only when it changes: what includes it
+# is rebuilt then.
+DEBUG_BUILD_H = \#define OSDBOOT_DEBUG $(DEBUG)
+build/include/debug_build.h: FORCE
+	@mkdir -p $(dir $@)
+	@echo '$(DEBUG_BUILD_H)' | cmp -s - $@ || echo '$(DEBUG_BUILD_H)' > $@
 
 build/src/%.s.o: src/%.s config/compilers.txt tools/cc.py tools/elf.py
 	python3 tools/cc.py $< $@
