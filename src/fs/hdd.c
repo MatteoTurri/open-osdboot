@@ -24,7 +24,7 @@
 enum hdd_state {
 	HDD_UNKNOWN = -1,
 	HDD_NODRIVE,
-	HDD_LISTED          /* main partitions recorded in hdd_parts */
+	HDD_LISTED          /* all main partitions recorded in hdd_parts */
 };
 
 #define HDD_SET_STATE(unit, s) \
@@ -96,7 +96,9 @@ static int hdd_lookuppart(int dev)
 	return -1;
 }
 
-/* Lists each drive once. Returns 0 if the requested Linux partition exists. */
+/* Returns 0 if the requested Linux partition exists. Each partition costs a
+   disk read, so the list of the drive is read only up to the requested one:
+   it is read whole, once, when a partition is missing. */
 int hdd_findpart(int dev)
 {
 	struct sce_dirent de;
@@ -104,6 +106,7 @@ int hdd_findpart(int dev)
 	char *name;
 	int unit;
 	int fd;
+	int found;
 #if OSDBOOT_DEBUG
 	char list[160];     /* the names of the system partitions */
 	int nparts;
@@ -113,8 +116,17 @@ int hdd_findpart(int dev)
 	if (hdd_state[unit] == HDD_NODRIVE) {
 		return -1;
 	}
-	if (hdd_state[unit] != HDD_UNKNOWN) {
-		return hdd_lookuppart(dev);
+	if (hdd_lookuppart(dev) == 0) {
+		return 0;
+	}
+	if (hdd_state[unit] == HDD_LISTED) {
+		return -1;
+	}
+	/* start again from an empty list */
+	while ((p = hdd_parts[unit].next) != NULL) {
+		hdd_parts[unit].next = p->next;
+		free(p->name);
+		free(p);
 	}
 	sprintf(hdd_name, "hdd%d:", unit);
 	fd = sceDopen(hdd_name);
@@ -129,8 +141,9 @@ int hdd_findpart(int dev)
 		HDD_SET_STATE(unit, HDD_NODRIVE);
 		return -1;
 	}
-	HDD_SET_STATE(unit, HDD_LISTED);
-	while (sceDread(fd, &de) > 0) {
+	sprintf(hdd_name, "__linux.%d", FIO_PART(dev));
+	found = 0;
+	while (!found && sceDread(fd, &de) > 0) {
 		if (de.d_stat.st_attr & APA_FLAG_SUB) {
 			continue;
 		}
@@ -146,16 +159,20 @@ int hdd_findpart(int dev)
 		p->name = name;
 		p->next = hdd_parts[unit].next;
 		hdd_parts[unit].next = p;
+		found = strcmp(name, hdd_name) == 0;
 	}
 	sceDclose(fd);
+	if (!found) {
+		HDD_SET_STATE(unit, HDD_LISTED);
+	}
 #if OSDBOOT_DEBUG
 	ioplog_show();
-	dbg_printf("hdd_findpart: %d partitions,%s\n", nparts, list);
-	if (hdd_lookuppart(dev) != 0) {
-		dbg_printf("hdd_findpart: no %s\n", hdd_name);   /* the name hdd_lookuppart looked for */
+	dbg_printf("hdd_findpart: %d partitions read,%s\n", nparts, list);
+	if (!found) {
+		dbg_printf("hdd_findpart: no %s\n", hdd_name);
 	}
 #endif
-	return hdd_lookuppart(dev);
+	return found ? 0 : -1;
 }
 
 /* Allocates the IOP transfer buffer once and reads the partition layout of fd. */
