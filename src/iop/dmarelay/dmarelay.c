@@ -117,18 +117,24 @@ static int is_third_party(void)
    is kept; bits 3 to 6 of the interface control and 1 and 2 of the transfer
    control are set for every transfer. On a third-party adapter any write to
    the transfer control sets the direction and empties the data buffer, so
-   the DMA is enabled here, with the direction, and not touched again. */
+   the DMA is enabled here, with the direction, and not touched again; the
+   buffer is reset before that, as ATAD does. */
 static void ata_dma_setup(int dir)
 {
 	if (ata_third_party < 0) {
 		ata_third_party = is_third_party();
+	}
+	if (ata_third_party) {
+		SPD_REG8(SPD_R_DBUF_STAT) = SPD_DBUF_RESET;
 	}
 	SPD_REG8(SPD_R_IF_CTRL) = (SPD_REG8(SPD_R_IF_CTRL) & SPD_IF_UDMA)
 	    | ((dir == ATA_DIR_READ) ? RELAY_IF_MODE | SPD_IF_READ | SPD_IF_DMA_ENABLE
 	                             : RELAY_IF_MODE | SPD_IF_DMA_ENABLE);
 	SPD_REG8(SPD_R_XFR_CTRL) = dir | SPD_XFR_DMA_MODE | (ata_third_party ? SPD_XFR_DMAEN : 0);
 	SPD_REG8(SPD_R_DMA_CTRL) = DMA_CTRL_ATA;
-	SPD_REG8(SPD_R_DBUF_STAT) = SPD_DBUF_RESET;
+	if (!ata_third_party) {
+		SPD_REG8(SPD_R_DBUF_STAT) = SPD_DBUF_RESET;
+	}
 	DMA8_CHCR = 0;
 }
 
