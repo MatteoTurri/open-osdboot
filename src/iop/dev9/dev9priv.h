@@ -20,7 +20,7 @@
 #define DEV9_R_1468         0xbf801468
 #define DEV9_R_146A         0xbf80146a
 #define DEV9_R_POWER        0xbf80146c
-#define DEV9_R_REV          0xbf80146e
+/* DEV9_R_REV, 0xbf80146e, is in dev9.h. */
 #define DEV9_R_1474         0xbf801474  /* SSBUS mode */
 #define DEV9_R_1476         0xbf801476
 #define DEV9_R_147A         0xbf80147a
@@ -68,11 +68,6 @@
 #define EXPBAY_POWER_START  0x04
 #define DEV9_POWER_VCC_3V   0x0004
 #define DEV9_POWER_VCC_5V   0x0008
-
-/* DEV9_R_REV */
-#define DEV9_REV_TYPE_MASK  0xf0
-#define DEV9_REV_CXD9566    0x20
-#define DEV9_REV_CXD9611    0x30
 
 /* the SSBUS configuration of the DEV9 area */
 #define SSBUS_REG(addr)     (*(volatile u_int *)(addr))

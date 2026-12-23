@@ -39,6 +39,9 @@ struct ata_taskfile {
 #define ATA_STAT_READY      0x40
 #define ATA_STAT_BUSY       0x80
 
+/* the error register */
+#define ATA_ERR_ICRC        0x80    /* CRC error of an Ultra DMA transfer */
+
 /* select */
 #define ATA_SEL_DEV1        0x10
 #define ATA_SEL_LBA         0x40
@@ -82,6 +85,8 @@ struct ata_taskfile {
 #define ATA_C_READ_MULTIPLE                     0xc4
 #define ATA_C_WRITE_MULTIPLE                    0xc5
 #define ATA_C_SET_MULTIPLE_MODE                 0xc6
+#define ATA_C_READ_DMA_EXT                      0x25    /* 48-bit LBA */
+#define ATA_C_WRITE_DMA_EXT                     0x35
 #define ATA_C_READ_DMA                          0xc8
 #define ATA_C_WRITE_DMA                         0xca
 #define ATA_C_CFA_WRITE_MULTIPLE_WITHOUT_ERASE  0xcd
@@ -153,6 +158,10 @@ struct ata_taskfile {
 #define ATA_XFER_MODE_UDMA      0x40
 
 /* the words of the IDENTIFY data */
+#define ATA_ID_CMDSET2          83      /* valid when bits 15-14 are 01 */
+#define ATA_CMDSET2_VALID_MASK  0xc000
+#define ATA_CMDSET2_VALID       0x4000
+#define ATA_CMDSET2_LBA48       0x0400
 #define ATA_ID_SECTOTAL_LO      60      /* the sectors addressable by LBA */
 #define ATA_ID_SECTOTAL_HI      61
 #define ATA_ID_SECURITY_STATUS  128     /* ATA_F_SEC_* */

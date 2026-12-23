@@ -34,6 +34,7 @@
 /* SPD_R_REV_3 */
 #define SPD_CAPS_SMAP       0x01    /* the Ethernet controller */
 #define SPD_CAPS_ATA        0x02
+#define SPD_CAPS_DVR        0x10    /* the DVR of a PSX */
 
 /* SPD_R_REV_8 */
 #define SPD_REV8_HDD        0x02    /* a disk is attached */

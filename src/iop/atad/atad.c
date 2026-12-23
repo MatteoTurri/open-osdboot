@@ -22,6 +22,12 @@ ModuleInfo Module = { "atad", 0x0202 };
 #define ATA_CMD_TIMEOUT     (30 * IOP_CLOCK)    /* in cycles: 30 s */
 #define ATA_ERASE_TIMEOUT   (180 * 1000000)     /* in microseconds, for SECURITY ERASE UNIT */
 
+/* the polls of the status before a wait gives up: about 31 s */
+#define ATA_POLL_LIMIT      80
+
+/* the attempts of a DMA transfer that ends in a CRC error */
+#define ATA_DMA_TRIES       3
+
 /* how a command moves its data */
 #define ATA_TYPE_NONE       0       /* a command the driver does not know */
 #define ATA_TYPE_NONDATA    1
@@ -65,6 +71,8 @@ static const struct ata_cmd_info ata_cmd_table[] = {
 	{ ATA_C_SET_MULTIPLE_MODE, ATA_TYPE_NONDATA },
 	{ ATA_C_READ_DMA, ATA_TYPE_DMA },
 	{ ATA_C_WRITE_DMA, ATA_TYPE_DMA },
+	{ ATA_C_READ_DMA_EXT, ATA_TYPE_DMA },     /* on the disks with 48-bit LBA */
+	{ ATA_C_WRITE_DMA_EXT, ATA_TYPE_DMA },
 	{ ATA_C_CFA_WRITE_MULTIPLE_WITHOUT_ERASE, ATA_TYPE_PIO_OUT },
 	{ ATA_C_GET_MEDIA_STATUS, ATA_TYPE_NONDATA },
 	{ ATA_C_MEDIA_LOCK, ATA_TYPE_NONDATA },
@@ -140,6 +148,16 @@ static ata_devinfo_t atad_devinfo[ATA_MAX_DEVICES];
 static struct ata_cmd_state atad_cmd_state;
 static u_short ata_param[ATA_SECTOR_SIZE / 2];  /* the IDENTIFY data, and the passwords sent */
 
+/*
+ * The transfers use the 48-bit commands on the disks that have them, as
+ * PS2SDK's driver does: they reach beyond 128 GiB, and some third-party
+ * adapters never end a 28-bit READ DMA. The exception is the PSX, whose disk
+ * interface claims the 48-bit commands but does not handle them well.
+ */
+static int ata_third_party;
+static int ata_no_ext;                      /* a PSX */
+static int ata_dma_ext[ATA_MAX_DEVICES];    /* READ/WRITE DMA EXT for this disk */
+
 /* Handles the interrupt of the ATA device, or a change of the card. */
 static int ata_intr_cb(int flag)
 {
@@ -166,8 +184,6 @@ int sceAtaGetError(void)
 {
 	return ATA_REGS->r_error & 0xff;
 }
-
-#define ATA_POLL_LIMIT 80
 
 /* Increases the interval every ten polls, up to one second. */
 static inline void ata_poll_delay(u_int i)
@@ -319,7 +335,7 @@ cmd_done:
 	/* the commands that end in an interrupt get a timeout */
 	switch (atad_cmd_state.type) {
 	case ATA_TYPE_DMA:
-		atad_cmd_state.dir = (command != ATA_C_READ_DMA);
+		atad_cmd_state.dir = (command != ATA_C_READ_DMA && command != ATA_C_READ_DMA_EXT);
 		/* fall through */
 	case ATA_TYPE_NONDATA:
 	case ATA_TYPE_DIAG:
@@ -345,6 +361,19 @@ cmd_done:
 	}
 
 	SPD_REG16(ATA_R_CONTROL) = using_timeout ? 0 : ATA_CTL_NIEN;
+	if (command == ATA_C_READ_DMA_EXT || command == ATA_C_WRITE_DMA_EXT) {
+		/* 48-bit LBA: the high byte of each register first, then the low one */
+		ATA_REGS->r_feature = feature >> 8;
+		ATA_REGS->r_nsector = nsector >> 8;
+		ATA_REGS->r_sector = sector >> 8;
+		ATA_REGS->r_lcyl = lcyl >> 8;
+		ATA_REGS->r_hcyl = hcyl >> 8;
+		feature &= 0xff;
+		nsector &= 0xff;
+		sector &= 0xff;
+		lcyl &= 0xff;
+		hcyl &= 0xff;
+	}
 	ATA_REGS->r_feature = feature;
 	ATA_REGS->r_nsector = nsector;
 	ATA_REGS->r_sector = sector;
@@ -422,7 +451,7 @@ static int ata_dma_run(void *buf, u_int blkcount, int dir)
 					stat = SPD_REG16(ATA_R_STATUS);
 					printf("ATA: error: cmd err 0x%02x, 0x%02x, while DmaRun\n", (char)stat,
 					    (u_char)sceAtaGetError());
-					return ATA_RES_ERR_IO;
+					return (sceAtaGetError() & ATA_ERR_ICRC) ? ATA_RES_ERR_ICRC : ATA_RES_ERR_IO;
 				}
 				printf("ATA: warning: ata intr without error.\n");
 				continue;
@@ -503,6 +532,9 @@ int sceAtaWaitResult(void)
 		if (stat & ATA_STAT_ERR) {
 			printf("ATA: error: cmd err 0x%02x, 0x%02x\n", (char)stat, (u_char)sceAtaGetError());
 			res = ATA_RES_ERR_IO;
+			if (cmd_state->type == ATA_TYPE_DMA && (sceAtaGetError() & ATA_ERR_ICRC)) {
+				res = ATA_RES_ERR_ICRC;
+			}
 		}
 	}
 finish:
@@ -652,9 +684,31 @@ static int ata_device_set_transfer_mode(int device, u_char type, u_char mode)
 	return 0;
 }
 
+/* Starts and finishes a DMA transfer of n sectors, 256 at most. */
+static int ata_rw(int device, void *buf, u_int lba, u_int n, int dir)
+{
+	int res;
+
+	ata_set_dir(dir);
+	if (ata_dma_ext[device]) {
+		/* the high byte of each register: count bits 8-15, LBA bits 24-31, 32-39, 40-47 */
+		res = sceAtaExecCmd(buf, n, 0, n, (lba >> 16 & 0xff00) | (lba & 0xff), (lba >> 8) & 0xff,
+		    (lba >> 16) & 0xff, ATA_SEL_DEV(device) | ATA_SEL_LBA,
+		    dir ? ATA_C_WRITE_DMA_EXT : ATA_C_READ_DMA_EXT);
+	} else {
+		res = sceAtaExecCmd(buf, n, 0, n & 0xff, lba & 0xff, (lba >> 8) & 0xff, (lba >> 16) & 0xff,
+		    ((lba >> 24) & 0xf) | ATA_SEL_DEV(device) | ATA_SEL_LBA, dir ? ATA_C_WRITE_DMA : ATA_C_READ_DMA);
+	}
+	if (!res) {
+		res = sceAtaWaitResult();
+	}
+	return res;
+}
+
 int sceAtaDmaTransfer(int device, void *buf, u_int lba, u_int nsectors, int dir)
 {
 	u_int len;
+	int tries;
 	int res;
 
 	res = 0;
@@ -663,11 +717,10 @@ int sceAtaDmaTransfer(int device, void *buf, u_int lba, u_int nsectors, int dir)
 		if (len > ATA_MAX_NSECTOR) {
 			len = ATA_MAX_NSECTOR;
 		}
-		ata_set_dir(dir);
-		res = sceAtaExecCmd(buf, len, 0, len & 0xff, lba & 0xff, (lba >> 8) & 0xff, (lba >> 16) & 0xff,
-		    ((lba >> 24) & 0xf) | ATA_SEL_DEV(device) | ATA_SEL_LBA, dir ? ATA_C_WRITE_DMA : ATA_C_READ_DMA);
-		if (!res) {
-			res = sceAtaWaitResult();
+		res = ata_rw(device, buf, lba, len, dir);
+		for (tries = 1; res == ATA_RES_ERR_ICRC && tries < ATA_DMA_TRIES; tries++) {
+			SPD_REG16(SPD_R_IF_CTRL) &= ~SPD_IF_DMA_ENABLE;
+			res = ata_rw(device, buf, lba, len, dir);
 		}
 		buf = (char *)buf + len * ATA_SECTOR_SIZE;
 		lba += len;
@@ -815,6 +868,10 @@ static int ata_init_devices(ata_devinfo_t *devinfo)
 		}
 		devinfo[i].total_sectors = ata_param[ATA_ID_SECTOTAL_HI] << 16 | ata_param[ATA_ID_SECTOTAL_LO];
 		devinfo[i].security_status = ata_param[ATA_ID_SECURITY_STATUS];
+		if (!ata_no_ext && (ata_param[ATA_ID_CMDSET2] & ATA_CMDSET2_VALID_MASK) == ATA_CMDSET2_VALID
+		    && (ata_param[ATA_ID_CMDSET2] & ATA_CMDSET2_LBA48)) {
+			ata_dma_ext[i] = 1;
+		}
 		ata_device_set_transfer_mode(i, ATA_XFER_MODE_UDMA, ATA_UDMA4);
 		ata_device_smart_enable(i);
 		sceAtaIdle(i, 0xff);   /* standby after 21 min 15 s */
@@ -852,6 +909,11 @@ int start(int argc, char *argv[])
 		printf("ATA: error: there is no hdd\n");
 		return NO_RESIDENT_END;
 	}
+	/* Sony's SPEED in the expansion bay reads register 0x20 as 1, as in DEV9. */
+	ata_third_party =
+	    (*(volatile u_short *)DEV9_R_REV & DEV9_REV_TYPE_MASK) == DEV9_REV_CXD9611 && SPD_REG16(SPD_R_20) != 1;
+	/* a third-party adapter may set any bit of the capabilities */
+	ata_no_ext = !ata_third_party && (SPD_REG16(SPD_R_REV_3) & SPD_CAPS_DVR);
 	ata_pio_mode(ATA_PIO0);
 	SpdRegisterIntrHandler(SPD_INUM_ATA1, ata_intr_cb);
 	SpdRegisterIntrHandler(SPD_INUM_ATA0, ata_intr_cb);

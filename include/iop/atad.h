@@ -31,6 +31,7 @@ typedef struct {
 #define ATA_RES_ERR_NODEV       -505
 #define ATA_RES_ERR_CMD         -506
 #define ATA_RES_ERR_LOCKED      -509
+#define ATA_RES_ERR_ICRC        -510    /* the data was corrupted on the cable */
 
 #define ATA_PASSWORD_SIZE   32      /* the password of sceAtaSecurityUnLock() */
 
