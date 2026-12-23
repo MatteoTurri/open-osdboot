@@ -26,7 +26,7 @@ ModuleInfo Module = { "atad", 0x0202 };
 #define ATA_ERASE_TIMEOUT   (180 * 1000000)     /* in microseconds, for SECURITY ERASE UNIT */
 
 /* the polls of the status before a wait gives up: about 31 s */
-#define ATA_POLL_LIMIT      80
+#define ATA_POLL_LIMIT      350
 
 /* the attempts of a DMA transfer that ends in a CRC error */
 #define ATA_DMA_TRIES       3
@@ -196,7 +196,7 @@ int sceAtaGetError(void)
 	return ATA_REGS->r_error & 0xff;
 }
 
-/* Increases the interval every ten polls, up to one second. */
+/* Increases the interval every ten polls, up to 100 ms. */
 static inline void ata_poll_delay(u_int i)
 {
 	int delay;
@@ -213,11 +213,8 @@ static inline void ata_poll_delay(u_int i)
 	case 3:
 		delay = 10000;
 		break;
-	case 4:
-		delay = 100000;
-		break;
 	default:
-		delay = 1000000;
+		delay = 100000;
 		break;
 	}
 	DelayThread(delay);
