@@ -4,7 +4,8 @@ DOCKER = docker run --rm --network none --user $(shell id -u):$(shell id -g) -e 
          -v "$(CURDIR):/work" osdboot-env
 
 AS      = mipsel-linux-gnu-as -EL -march=r5900 -mabi=eabi -G0 -no-pad-sections -Iinclude
-IOP_AS  = mipsel-linux-gnu-as -EL -march=r3000 -mabi=32 -no-pad-sections -Iinclude/iop
+IOP_AS  = mipsel-linux-gnu-as -EL -march=r3000 -mabi=32 -no-pad-sections -Iinclude/iop \
+          --defsym OSDBOOT_DEBUG=$(DEBUG)
 LD      = mipsel-linux-gnu-ld -EL --orphan-handling=error
 OBJCOPY = mipsel-linux-gnu-objcopy
 STRIP   = mipsel-linux-gnu-strip
@@ -116,8 +117,8 @@ build/src/%.s.o: src/%.s config/compilers.txt tools/cc.py tools/elf.py
 build/src/%.S.o: src/%.S config/compilers.txt tools/cc.py tools/elf.py
 	python3 tools/cc.py $< $@
 
-# The import tables of the IOP modules.
-build/src/iop/%.s.o: src/iop/%.s include/iop/imports.inc include/iop/exports.inc
+# The import and export tables of the IOP modules; a debug build adds entries to some.
+build/src/iop/%.s.o: src/iop/%.s include/iop/imports.inc include/iop/exports.inc build/include/debug_build.h
 	@mkdir -p $(dir $@)
 	$(IOP_AS) -o $@ $<
 
@@ -233,7 +234,7 @@ build/cdvdman_232.irx: $(addprefix build/src/iop/cdvdman_232/,cdvdman.c.o cdvdap
 build/cdvdstm.irx: $(addprefix build/src/iop/cdvdstm/,cdvdstm.c.o eestream.c.o) $(CDVD_MEMCPY) \
                    $(addprefix build/src/iop/cdvdstm/,exports.s.o imports.s.o)
 build/dev9.irx: $(addprefix build/src/iop/dev9/,dev9.c.o exports.s.o speed.c.o pcmcia.c.o expbay.c.o smap.c.o \
-                imports.s.o)
+                log.c.o imports.s.o)
 build/dmarelay.irx: $(addprefix build/src/iop/dmarelay/,dmarelay.c.o imports.s.o)
 build/eesync.irx: build/src/iop/eesync/eesync.c.o
 build/eesync2.irx: $(addprefix build/src/iop/eesync2/,eesync2.c.o exports.s.o imports.s.o)

@@ -38,4 +38,7 @@
 	IMPORT		SpdDmaTransfer, 5
 	IMPORT		SpdIntrEnable, 7
 	IMPORT		SpdIntrDisable, 8
+	.if	OSDBOOT_DEBUG
+	IMPORT		Dev9Log, 9
+	.endif
 	IMPORT_END

@@ -1208,6 +1208,9 @@ int start(int argc, char *argv[])
 	apa_time_t tm;
 	ata_devinfo_t *devinfo;
 	char *p;
+#if OSDBOOT_DEBUG
+	int rv;
+#endif
 
 	hddOsdInit();
 	cacheSize = HDD_CACHE_MIN;
@@ -1263,13 +1266,22 @@ int start(int argc, char *argv[])
 			printf("hdd: error: ata initialization failed.\n");
 			return NO_RESIDENT_END;
 		}
+		DPRINTF(("hdd: disk%d exists %d, type %d\n", i, devinfo->exists, devinfo->has_packet));
 		if (devinfo->exists && devinfo->has_packet == ATA_DEVICE_DISK) {
 			hddDevices[i].status--;
 			hddDevices[i].totalLBA = devinfo->total_sectors;
 			hddDevices[i].partitionMaxSize = apaGetPartitionMax(hddDevices[i].totalLBA);
+#if OSDBOOT_DEBUG
+			rv = apaUnlock(i);
+			DPRINTF(("hdd: disk%d unlock %d\n", i, rv));
+			if (rv == 0) {
+				hddDevices[i].status--;
+			}
+#else
 			if (apaUnlock(i) == 0) {
 				hddDevices[i].status--;
 			}
+#endif
 			printf("hdd: disk%d: 0x%08x sectors, max 0x%08x\n", i, hddDevices[i].totalLBA,
 			    hddDevices[i].partitionMaxSize);
 		}

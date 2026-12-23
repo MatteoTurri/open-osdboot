@@ -230,4 +230,18 @@ u_int apaGetPartitionMax(u_int totalLBA);
 apa_cache_t *apaGetNextHeader(apa_cache_t *clink, int *err);
 int apaGetFreeSectors(int device, u_int *free, hdd_device_t *deviceinfo);
 
+/*
+ * A debug build (make DEBUG=1) sends the messages to the log osdboot shows
+ * (Dev9Log), with more of them: DPRINTF. Elsewhere DPRINTF leaves nothing,
+ * not even an empty block, so that the code is the same as without it.
+ */
+#include "debug_build.h"
+#if OSDBOOT_DEBUG
+#include <dev9.h>
+#define printf          Dev9Log
+#define DPRINTF(args)   Dev9Log args
+#else
+#define DPRINTF(args)
+#endif
+
 #endif /* HDD_H */

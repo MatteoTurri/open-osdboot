@@ -119,4 +119,17 @@ int expbay_init(void);
 /* smap.c */
 int smap_device_probe(void);
 
+/*
+ * A debug build (make DEBUG=1) sends the messages to the log osdboot shows
+ * (Dev9Log), with more of them: DPRINTF. Elsewhere DPRINTF leaves nothing,
+ * not even an empty block, so that the code is the same as without it.
+ */
+#include "debug_build.h"
+#if OSDBOOT_DEBUG
+#define printf          Dev9Log
+#define DPRINTF(args)   Dev9Log args
+#else
+#define DPRINTF(args)
+#endif
+
 #endif /* DEV9PRIV_H */

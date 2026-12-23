@@ -152,7 +152,10 @@ again:
 		Dev9CardStop();
 		return -1;
 	}
-	if (!speed_is_third_party() && smap_device_probe()) {
+	if (speed_is_third_party()) {
+		DPRINTF(("dev9: third-party adapter, no Ethernet test\n"));
+	} else if (smap_device_probe()) {
+		DPRINTF(("dev9: Ethernet test failed, power off\n"));
 		Dev9CardStop();
 		DelayThread(SMAP_PROBE_RETRY_DELAY);
 		goto again;

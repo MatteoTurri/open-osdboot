@@ -47,9 +47,20 @@ int sio_putc(char c);
 void sio_puts(const char *s);
 
 #if OSDBOOT_DEBUG
+/* how long each page of the log stays up: when stopped, and before the kernel starts */
+#define DBG_HALT_LAST_SECS      20      /* the last lines, between the rounds of pages */
+#define DBG_HALT_PAGE_SECS      10
+#define DBG_BOOT_PAGE_SECS      6
+
 void dbg_color(int color);
 void dbg_attach(struct screen *scr);
 void dbg_halt(void);
+void dbg_pages(int secs);
+void dbg_put_line(const char *line);
+
+/* ioplog.c: the log of the IOP drivers */
+void ioplog_clear(void);
+void ioplog_show(void);
 #endif
 
 #endif /* DBG_H */

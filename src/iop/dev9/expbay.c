@@ -5,6 +5,7 @@
 
 #include <kernel.h>
 #include <stdio.h>
+#include <speedregs.h>
 #include "dev9priv.h"
 
 #define EXPBAY_POWER_DELAY  500000
@@ -57,6 +58,7 @@ int expbay_init(void)
 	SSBUS_REG(SSBUS_COM_DELAY) = SSBUS_COMMON_DELAY;
 	SSBUS_REG(SSBUS_DEV3_DELAY) = DEV3_PROBE_DELAY;
 	SSBUS_REG(SSBUS_DEV9_DELAY) = DEV9_PROBE_DELAY;
+	DPRINTF(("dev9: bay power %04x, status %04x\n", DEV9_REG(DEV9_R_POWER), DEV9_REG(DEV9_R_1462)));
 	if (DEV9_REG(DEV9_R_POWER) == 0) {
 		DEV9_REG(DEV9_R_1466) = DEV9_INTR_MASKED;
 		DEV9_REG(DEV9_R_1460) = DEV9_REG(DEV9_R_1464) = DEV9_REG(DEV9_R_POWER) = 0;
@@ -64,6 +66,8 @@ int expbay_init(void)
 			return NO_RESIDENT_END;
 		}
 	}
+	DPRINTF(("dev9: SPEED %04x %04x %04x, reg 20 %04x\n", SPD_REG16(SPD_R_REV_1), SPD_REG16(SPD_R_REV_3),
+	    SPD_REG16(SPD_R_REV_8), SPD_REG16(SPD_R_20)));
 	if (dev9_init() != 0) {
 		return NO_RESIDENT_END;
 	}

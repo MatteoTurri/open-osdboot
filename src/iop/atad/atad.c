@@ -10,6 +10,9 @@
 #include <dev9.h>
 #include <atad.h>
 #include "atadpriv.h"
+#if OSDBOOT_DEBUG
+#include <dmacman.h>
+#endif
 
 static char __ps2_libinfo__[16] = "PsIIatad    2349";     /* unused, but part of the layout */
 
@@ -157,6 +160,14 @@ static u_short ata_param[ATA_SECTOR_SIZE / 2];  /* the IDENTIFY data, and the pa
 static int ata_third_party;
 static int ata_no_ext;                      /* a PSX */
 static int ata_dma_ext[ATA_MAX_DEVICES];    /* READ/WRITE DMA EXT for this disk */
+#if OSDBOOT_DEBUG
+static u_short ata_log_cmd;     /* the command in progress */
+static u_short ata_log_feature; /* and its subcommand, for 0x8e and 0xb0 */
+static int ata_log_dma;         /* the DMA transfers that ended well */
+static int ata_drained;         /* ata_drain() follows the first read that fails */
+static u_int ata_drain_buf[ATA_SECTOR_SIZE / 4];
+static int ata_dbuf_logged;
+#endif
 
 /* Handles the interrupt of the ATA device, or a change of the card. */
 static int ata_intr_cb(int flag)
@@ -223,6 +234,7 @@ static int ata_wait_busy(void)
 		}
 		ata_poll_delay(i);
 	}
+	DPRINTF(("ata: busy, status %02x\n", SPD_REG16(ATA_R_ALT_STATUS) & 0xff));
 	printf("ATA: error: wait busy, timedout.\n");
 	return ATA_RES_ERR_TIMEOUT;
 }
@@ -238,6 +250,7 @@ static int ata_wait_bus_busy(void)
 		}
 		ata_poll_delay(i);
 	}
+	DPRINTF(("ata: busy, status %02x\n", SPD_REG16(ATA_R_ALT_STATUS) & 0xff));
 	printf("ATA: error: wait busbusy, timedout.\n");
 	return ATA_RES_ERR_TIMEOUT;
 }
@@ -268,6 +281,10 @@ int sceAtaExecCmd(void *buf, u_int blkcount, u_short feature, u_short nsector, u
 	int using_timeout;
 
 	ClearEventFlag(ata_evflg, 0);
+#if OSDBOOT_DEBUG
+	ata_log_cmd = command;
+	ata_log_feature = feature;
+#endif
 	if (!atad_devinfo[(select & ATA_SEL_DEV1) >> 4].exists) {
 		return ATA_RES_ERR_NODEV;
 	}
@@ -327,6 +344,7 @@ cmd_done:
 		case ATA_C_IDENTIFY_PACKET_DEVICE:
 			break;
 		default:
+			DPRINTF(("ata: cmd %02x, status %02x\n", command, SPD_REG16(ATA_R_ALT_STATUS) & 0xff));
 			printf("ATA: error: device not ready\n");
 			return ATA_RES_ERR_NOTREADY;
 		}
@@ -443,6 +461,8 @@ static int ata_dma_run(void *buf, u_int blkcount, int dir)
 			SpdIntrEnable(SPD_INTR_ATA);
 			WaitEventFlag(ata_evflg, ATA_EV_TIMEOUT | ATA_EV_COMPLETE, WEF_OR | WEF_CLEAR, &bits);
 			if (bits & ATA_EV_TIMEOUT) {
+				DPRINTF(("ata: buffer %04x, intr %04x, mask %04x\n", SPD_REG16(SPD_R_DBUF_STAT),
+				    SPD_REG16(SPD_R_INTR_STAT), SPD_REG16(SPD_R_INTR_MASK)));
 				printf("ATA: error: DmaRun, ata timedout\n");
 				return ATA_RES_ERR_TIMEOUT;
 			}
@@ -542,19 +562,37 @@ finish:
 	SPD_REG8(SPD_R_PIO_DIR) = SPD_PIO_LED;     /* the disk light off */
 	SPD_REG8(SPD_R_PIO_DATA) = SPD_PIO_LED;
 	if (res) {
+		DPRINTF(("ata: cmd %02x/%02x, status %02x, error %02x, intr %04x\n", ata_log_cmd, ata_log_feature,
+		    SPD_REG16(ATA_R_ALT_STATUS) & 0xff, sceAtaGetError(), SPD_REG16(SPD_R_INTR_STAT)));
 		printf("ATA: error: ATA failed, %d\n", res);
 	}
+#if OSDBOOT_DEBUG
+	else if (cmd_state->type == ATA_TYPE_DMA && ata_log_dma++ == 0) {
+		DPRINTF(("ata: first DMA transfer done, cmd %02x\n", ata_log_cmd));
+	}
+#endif
 	return res;
 }
 
 /* Resets the ATA interface of SPEED and the devices on it. */
 static int ata_bus_reset(void)
 {
+#if OSDBOOT_DEBUG
+	int stat, res;
+
+	stat = SPD_REG16(ATA_R_ALT_STATUS) & 0xff;
+#endif
 	SPD_REG16(SPD_R_IF_CTRL) = SPD_IF_ATA_RESET;
 	DelayThread(100);
 	SPD_REG16(SPD_R_IF_CTRL) = SPD_IF_MODE;
 	DelayThread(3000);
+#if OSDBOOT_DEBUG
+	res = ata_wait_busy();
+	DPRINTF(("ata: bus reset %d, status %02x, before %02x\n", res, SPD_REG16(ATA_R_ALT_STATUS) & 0xff, stat));
+	return res;
+#else
 	return ata_wait_busy();
+#endif
 }
 
 int sceAtaSoftReset(void)
@@ -688,8 +726,19 @@ static int ata_device_set_transfer_mode(int device, u_char type, u_char mode)
 static int ata_rw(int device, void *buf, u_int lba, u_int n, int dir)
 {
 	int res;
+#if OSDBOOT_DEBUG
+	u_short before;
 
+	before = SPD_REG16(SPD_R_DBUF_STAT);
+#endif
 	ata_set_dir(dir);
+#if OSDBOOT_DEBUG
+	if (ata_third_party && !ata_dbuf_logged) {
+		/* whether the buffer register reads back the reset written to it */
+		ata_dbuf_logged = 1;
+		DPRINTF(("ata: buffer %04x, %04x after the reset\n", before, SPD_REG16(SPD_R_DBUF_STAT)));
+	}
+#endif
 	if (ata_dma_ext[device]) {
 		/* the high byte of each register: count bits 8-15, LBA bits 24-31, 32-39, 40-47 */
 		res = sceAtaExecCmd(buf, n, 0, n, (lba >> 16 & 0xff00) | (lba & 0xff), (lba >> 8) & 0xff,
@@ -704,6 +753,68 @@ static int ata_rw(int device, void *buf, u_int lba, u_int n, int dir)
 	}
 	return res;
 }
+
+#if OSDBOOT_DEBUG
+/*
+ * Moves one sector from the data buffer, as SpdDmaTransfer() does, but gives
+ * up after 1 s: a buffer that claims sectors it does not have never ends the
+ * DMA.
+ */
+static int ata_drain_sector(void)
+{
+	int i;
+
+	SPD_REG16(SPD_R_DMA_CTRL) = (SPD_DMA_ATA & DMA_CTRL_DEV_MASK) | DMA_CTRL_ATA;
+	DMA8_MADR = (u_int)ata_drain_buf;
+	DMA8_BCR = DMA8_BLOCKS(ATA_SECTOR_SIZE / ATA_DMA_BLOCK, ATA_DMA_BLOCK);
+	DMA8_CHCR = ATA_DIR_READ | CHCR_BIT30 | DMAC_CHCR_TR | DMAC_CHCR_BLOCK;
+	for (i = 0; i < 100; i++) {
+		if (!(DMA8_CHCR & DMAC_CHCR_TR)) {
+			return 0;
+		}
+		DelayThread(10000);
+	}
+	DMA8_CHCR = 0;
+	return -1;
+}
+
+/*
+ * After a read that did not end: takes the sectors the device still sends,
+ * until it is no longer busy, 5 s pass without data, the DMA stalls, or 300
+ * sectors came, and says how many came and how they begin.
+ */
+static void ata_drain(void)
+{
+	u_int total, idle;
+
+	DPRINTF(("ata: drain: status %02x, buffer %04x, intr %04x\n", SPD_REG16(ATA_R_ALT_STATUS) & 0xff,
+	    SPD_REG16(SPD_R_DBUF_STAT), SPD_REG16(SPD_R_INTR_STAT)));
+	total = 0;
+	idle = 0;
+	while (total < 300 && idle < 500) {
+		if (!(SPD_REG16(SPD_R_DBUF_STAT) & SPD_DBUF_NSECTORS)) {
+			if (!(SPD_REG16(ATA_R_ALT_STATUS) & ATA_STAT_BUSY)) {
+				break;
+			}
+			DelayThread(10000);
+			idle++;
+			continue;
+		}
+		if (ata_drain_sector()) {
+			DPRINTF(("ata: drain: the DMA stalled, buffer %04x\n", SPD_REG16(SPD_R_DBUF_STAT)));
+			break;
+		}
+		if (total < 6) {
+			DPRINTF(("ata: drain: sector %u: %08x %08x\n", total, ata_drain_buf[0], ata_drain_buf[1]));
+		}
+		total++;
+		idle = 0;
+	}
+	DPRINTF(("ata: drain: %u sectors, last %08x %08x, status %02x, buffer %04x, intr %04x\n", total,
+	    ata_drain_buf[0], ata_drain_buf[1], SPD_REG16(ATA_R_ALT_STATUS) & 0xff, SPD_REG16(SPD_R_DBUF_STAT),
+	    SPD_REG16(SPD_R_INTR_STAT)));
+}
+#endif
 
 int sceAtaDmaTransfer(int device, void *buf, u_int lba, u_int nsectors, int dir)
 {
@@ -720,7 +831,20 @@ int sceAtaDmaTransfer(int device, void *buf, u_int lba, u_int nsectors, int dir)
 		res = ata_rw(device, buf, lba, len, dir);
 		for (tries = 1; res == ATA_RES_ERR_ICRC && tries < ATA_DMA_TRIES; tries++) {
 			SPD_REG16(SPD_R_IF_CTRL) &= ~SPD_IF_DMA_ENABLE;
+			DPRINTF(("ata: dev%d CRC error at %x, again\n", device, lba));
 			res = ata_rw(device, buf, lba, len, dir);
+		}
+#if OSDBOOT_DEBUG
+		if (res && ata_third_party && !ata_drained && !dir) {
+			/* once: what the device still sends, then the same read again */
+			ata_drained = 1;
+			ata_drain();
+			res = ata_rw(device, buf, lba, len, dir);
+			DPRINTF(("ata: dev%d read again at %x: %d\n", device, lba, res));
+		}
+#endif
+		if (res) {
+			DPRINTF(("ata: dev%d DMA %s at %x: %d\n", device, dir ? "write" : "read", lba, res));
 		}
 		buf = (char *)buf + len * ATA_SECTOR_SIZE;
 		lba += len;
@@ -811,6 +935,7 @@ static void ata_device_probe(ata_devinfo_t *devinfo)
 	devinfo->exists = 0;
 	devinfo->has_packet = ATA_DEVICE_UNKNOWN;
 	if (SPD_REG16(ATA_R_ALT_STATUS) & (ATA_STAT_BUSY | ATA_STAT_DRQ)) {
+		DPRINTF(("ata: dev%d busy, status %02x\n", devinfo - atad_devinfo, SPD_REG16(ATA_R_ALT_STATUS) & 0xff));
 		return;
 	}
 	nsector = ATA_REGS->r_nsector;
@@ -818,6 +943,8 @@ static void ata_device_probe(ata_devinfo_t *devinfo)
 	lcyl = ATA_REGS->r_lcyl;
 	hcyl = ATA_REGS->r_hcyl;
 	select = ATA_REGS->r_select;
+	DPRINTF(("ata: dev%d status %02x, signature %02x %02x %02x %02x %02x\n", devinfo - atad_devinfo,
+	    SPD_REG16(ATA_R_ALT_STATUS) & 0xff, nsector, sector, lcyl, hcyl, select));
 	if (nsector != 1 || sector != 1) {
 		return;
 	}
@@ -836,6 +963,7 @@ static int ata_init_devices(ata_devinfo_t *devinfo)
 	int i;
 
 	if ((res = sceAtaSoftReset()) != 0) {
+		DPRINTF(("ata: soft reset %d, status %02x\n", res, SPD_REG16(ATA_R_ALT_STATUS) & 0xff));
 		return res;
 	}
 	ata_device_probe(&devinfo[0]);
@@ -845,10 +973,12 @@ static int ata_init_devices(ata_devinfo_t *devinfo)
 		return 0;
 	}
 	if ((res = ata_device_select(1)) != 0) {
+		DPRINTF(("ata: dev1 select %d, status %02x\n", res, SPD_REG16(ATA_R_ALT_STATUS) & 0xff));
 		return res;
 	}
 	if (!(SPD_REG16(ATA_R_ALT_STATUS) & 0xff)) {    /* no device 1: its status reads 0 */
 		devinfo[1].exists = 0;
+		DPRINTF(("ata: dev1 status 00, none\n"));
 	} else {
 		ata_device_probe(&devinfo[1]);
 	}
@@ -863,18 +993,43 @@ static int ata_init_devices(ata_devinfo_t *devinfo)
 		if (devinfo[i].has_packet == ATA_DEVICE_ATAPI) {
 			devinfo[i].exists = !ata_device_pkt_identify(i, ata_param);
 		}
+		DPRINTF(("ata: dev%d type %d, identify %s\n", i, devinfo[i].has_packet,
+		    devinfo[i].exists ? "done" : "failed"));
 		if (!devinfo[i].exists || devinfo[i].has_packet != ATA_DEVICE_DISK) {
 			continue;
 		}
+#if OSDBOOT_DEBUG
+		{
+			char model[ATA_ID_MODEL_LEN + 1];
+
+			ata_get_ident_string(model, &ata_param[ATA_ID_MODEL], ATA_ID_MODEL_LEN);
+			DPRINTF(("ata: dev%d %.32s\n", i, model));
+			DPRINTF(("ata: id %04x %04x %04x %04x %04x %04x %04x\n", ata_param[ATA_ID_CONFIG],
+			    ata_param[ATA_ID_CAPS], ata_param[ATA_ID_VALID], ata_param[ATA_ID_MWDMA],
+			    ata_param[ATA_ID_PIO], ata_param[ATA_ID_UDMA], ata_param[ATA_ID_HWRESET]));
+			DPRINTF(("ata: id %04x, security %04x\n", ata_param[ATA_ID_CMDSET2],
+			    ata_param[ATA_ID_SECURITY_STATUS]));
+		}
+#endif
 		devinfo[i].total_sectors = ata_param[ATA_ID_SECTOTAL_HI] << 16 | ata_param[ATA_ID_SECTOTAL_LO];
 		devinfo[i].security_status = ata_param[ATA_ID_SECURITY_STATUS];
 		if (!ata_no_ext && (ata_param[ATA_ID_CMDSET2] & ATA_CMDSET2_VALID_MASK) == ATA_CMDSET2_VALID
 		    && (ata_param[ATA_ID_CMDSET2] & ATA_CMDSET2_LBA48)) {
 			ata_dma_ext[i] = 1;
+			DPRINTF(("ata: dev%d 48-bit DMA commands\n", i));
 		}
+#if OSDBOOT_DEBUG
+		res = ata_device_set_transfer_mode(i, ATA_XFER_MODE_UDMA, ATA_UDMA4);
+		DPRINTF(("ata: dev%d UDMA4 %d\n", i, res));
+		res = ata_device_smart_enable(i);
+		DPRINTF(("ata: dev%d SMART %d\n", i, res));
+		res = sceAtaIdle(i, 0xff);   /* standby after 21 min 15 s */
+		DPRINTF(("ata: dev%d idle %d\n", i, res));
+#else
 		ata_device_set_transfer_mode(i, ATA_XFER_MODE_UDMA, ATA_UDMA4);
 		ata_device_smart_enable(i);
 		sceAtaIdle(i, 0xff);   /* standby after 21 min 15 s */
+#endif
 	}
 	return 0;
 }
@@ -886,9 +1041,11 @@ ata_devinfo_t *sceAtaInit(int device)
 	}
 	ata_devinfo_init = 1;    /* NOTE: bug: later calls skip initialization even after failure */
 	if (ata_bus_reset()) {
+		DPRINTF(("ata: init failed: bus reset\n"));
 		return NULL;
 	}
 	if (ata_init_devices(atad_devinfo)) {
+		DPRINTF(("ata: init failed: devices\n"));
 		return NULL;
 	}
 	return &atad_devinfo[device];
@@ -905,6 +1062,8 @@ static int ata_create_event_flag(void)
 
 int start(int argc, char *argv[])
 {
+	DPRINTF(("ata: SPEED %04x %04x, reg 20 %04x\n", SPD_REG16(SPD_R_REV_3), SPD_REG16(SPD_R_REV_8),
+	    SPD_REG16(SPD_R_20)));
 	if (!(SPD_REG16(SPD_R_REV_3) & SPD_CAPS_ATA) || !(SPD_REG16(SPD_R_REV_8) & SPD_REV8_HDD)) {
 		printf("ATA: error: there is no hdd\n");
 		return NO_RESIDENT_END;

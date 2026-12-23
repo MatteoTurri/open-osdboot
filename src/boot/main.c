@@ -60,6 +60,7 @@ void boot_abort(const char *fmt, ...)
 	va_list ap;
 	int n;
 
+	ioplog_show();
 	va_start(ap, fmt);
 	vsprintf(msg, fmt, ap);
 	va_end(ap);
@@ -173,6 +174,7 @@ int main(int argc, char **argv)
 	DPRINTF(("main: %.400s\n", boot_cmdline));
 	module_default(bp);
 #if OSDBOOT_DEBUG
+	ioplog_clear();
 	dbg_color(DBG_COLOR_IOP);
 #endif
 	module_reboot_iop(bp, MODULE_RESET);
@@ -180,6 +182,9 @@ int main(int argc, char **argv)
 	dbg_color(DBG_COLOR_IOP_UP);
 #endif
 	DPRINTF(("main: IOP reset\n"));
+#if OSDBOOT_DEBUG
+	ioplog_show();
+#endif
 	boot_splash(bp->display);
 	vbl_fadeout(0);
 	vbl_fadein(gs_rate);

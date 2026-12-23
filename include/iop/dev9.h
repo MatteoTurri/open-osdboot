@@ -26,5 +26,7 @@ int SpdDmaTransfer(int ctrl, void *buf, int bcr, int dir);
 void Dev9CardStop(void);
 void SpdIntrEnable(int mask);
 void SpdIntrDisable(int mask);
+/* In a debug build only: a printf whose output osdboot also shows. */
+int Dev9Log(const char *fmt, ...);
 
 #endif /* IOP_DEV9_H */

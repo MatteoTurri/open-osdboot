@@ -25,6 +25,7 @@ src/fs/mc.c
 src/fs/mem.c
 src/boot/cpu.c
 src/boot/dbg.c
+src/boot/ioplog.c
 src/gfx/vbl.c
 src/fs/hdd.c
 src/fs/ext2.c

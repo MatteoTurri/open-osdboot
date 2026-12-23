@@ -16,6 +16,9 @@
 	EXPORT		Dev9CardStop
 	EXPORT		SpdIntrEnable
 	EXPORT		SpdIntrDisable
+	.if	OSDBOOT_DEBUG
+	EXPORT		Dev9Log
+	.endif
 	EXPORT_END
 
 /* the entries a library keeps for the loader and has no use for */

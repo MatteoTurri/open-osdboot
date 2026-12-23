@@ -158,10 +158,19 @@ struct ata_taskfile {
 #define ATA_XFER_MODE_UDMA      0x40
 
 /* the words of the IDENTIFY data */
+#define ATA_ID_CONFIG           0       /* bit 2: the data is incomplete */
+#define ATA_ID_MODEL            27      /* 40 characters, two in a word, the first in the high byte */
+#define ATA_ID_MODEL_LEN        40
+#define ATA_ID_CAPS             49
+#define ATA_ID_VALID            53
+#define ATA_ID_MWDMA            63
+#define ATA_ID_PIO              64
 #define ATA_ID_CMDSET2          83      /* valid when bits 15-14 are 01 */
 #define ATA_CMDSET2_VALID_MASK  0xc000
 #define ATA_CMDSET2_VALID       0x4000
 #define ATA_CMDSET2_LBA48       0x0400
+#define ATA_ID_UDMA             88
+#define ATA_ID_HWRESET          93
 #define ATA_ID_SECTOTAL_LO      60      /* the sectors addressable by LBA */
 #define ATA_ID_SECTOTAL_HI      61
 #define ATA_ID_SECURITY_STATUS  128     /* ATA_F_SEC_* */

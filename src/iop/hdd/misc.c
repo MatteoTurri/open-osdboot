@@ -87,9 +87,11 @@ int apaReadHeader(int device, apa_header_t *header, u_int lba)
 		return -EIO;
 	}
 	if (header->magic != APA_MAGIC) {
+		DPRINTF(("hdd: no header at %x, magic %08x\n", lba, header->magic));
 		return -EIO;
 	}
 	if (header->sum != apaCheckSum(header)) {
+		DPRINTF(("hdd: bad header sum at %x\n", lba));
 		return -EIO;
 	}
 	if (lba == APA_SECTOR_MBR && strncmp(header->mbr.magic, APA_MBR_MAGIC, sizeof(header->mbr.magic))) {
@@ -127,6 +129,7 @@ int apaGetFormat(int device, int *format)
 			}
 		}
 	}
+	DPRINTF(("hdd: format %d, check %d\n", *format, rv));
 	apaCacheFree(clink);
 	return rv == 0;
 }

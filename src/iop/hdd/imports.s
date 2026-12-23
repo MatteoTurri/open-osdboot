@@ -52,6 +52,9 @@
 
 	IMPORT_START	dev9, 0x0103
 	IMPORT		Dev9CardStop, 6
+	.if	OSDBOOT_DEBUG
+	IMPORT		Dev9Log, 9
+	.endif
 	IMPORT_END
 
 	IMPORT_START	atad, 0x0102

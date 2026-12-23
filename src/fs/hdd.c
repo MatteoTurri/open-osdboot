@@ -104,6 +104,10 @@ int hdd_findpart(int dev)
 	char *name;
 	int unit;
 	int fd;
+#if OSDBOOT_DEBUG
+	char list[160];     /* the names of the system partitions */
+	int nparts;
+#endif
 
 	unit = FIO_UNIT(dev);
 	if (hdd_state[unit] == HDD_NODRIVE) {
@@ -114,6 +118,13 @@ int hdd_findpart(int dev)
 	}
 	sprintf(hdd_name, "hdd%d:", unit);
 	fd = sceDopen(hdd_name);
+#if OSDBOOT_DEBUG
+	/* not DPRINTF: HDD_DEBUG would also trace every block read */
+	ioplog_show();
+	dbg_printf("hdd_findpart: dopen %s %d\n", hdd_name, fd);
+	nparts = 0;
+	list[0] = '\0';
+#endif
 	if (fd < 0) {
 		HDD_SET_STATE(unit, HDD_NODRIVE);
 		return -1;
@@ -123,6 +134,13 @@ int hdd_findpart(int dev)
 		if (de.d_stat.st_attr & APA_FLAG_SUB) {
 			continue;
 		}
+#if OSDBOOT_DEBUG
+		nparts++;
+		if (strncmp(de.d_name, "__", 2) == 0 && strlen(list) + strlen(de.d_name) + 2 < sizeof(list)) {
+			strcat(list, " ");
+			strcat(list, de.d_name);
+		}
+#endif
 		name = strdup(de.d_name);
 		p = malloc(sizeof(*p));
 		p->name = name;
@@ -130,6 +148,13 @@ int hdd_findpart(int dev)
 		hdd_parts[unit].next = p;
 	}
 	sceDclose(fd);
+#if OSDBOOT_DEBUG
+	ioplog_show();
+	dbg_printf("hdd_findpart: %d partitions,%s\n", nparts, list);
+	if (hdd_lookuppart(dev) != 0) {
+		dbg_printf("hdd_findpart: no %s\n", hdd_name);   /* the name hdd_lookuppart looked for */
+	}
+#endif
 	return hdd_lookuppart(dev);
 }
 

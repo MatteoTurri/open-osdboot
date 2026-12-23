@@ -17,7 +17,21 @@
 
 	IMPORT_START	thbase, 0x0101
 	IMPORT		DelayThread, 33
+	.if	OSDBOOT_DEBUG
+	IMPORT		GetSystemTime, 34
+	IMPORT		SysClock2USec, 40
+	.endif
 	IMPORT_END
+
+	.if	OSDBOOT_DEBUG
+	IMPORT_START	sysclib, 0x0103
+	IMPORT		sprintf, 19
+	IMPORT		strcmp, 22
+	IMPORT		strcpy, 23
+	IMPORT		strlen, 27
+	IMPORT		vsprintf, 42
+	IMPORT_END
+	.endif
 
 	IMPORT_START	thsemap, 0x0101
 	IMPORT		CreateSema, 4

@@ -84,20 +84,32 @@ def main():
     src, obj = sys.argv[1:3]
     name, flags = lookup(src)
     os.makedirs(os.path.dirname(obj), exist_ok=True)
+    # A source that does not compile leaves no object, so that make does not link an older
+    # one, and no <obj>.d, whose target the preprocessor names after the source.
+    remove(obj, obj + '.d')
     gcc = driver(name)
     if src.endswith(('.s', '.S')):    # an assembly source; the driver preprocesses a .S
         run(gcc + flags + ['-c', src, '-o', obj])
         fix_symtab(obj)
         return
     if name.startswith('iop-'):
-        incs = ('include/iop', 'include/common')
+        incs = ('include/iop', 'include/common', 'build/include')
     elif name.startswith('kit-'):
         incs = ('src/sbios', 'include/common')
     else:
         incs = ('include', 'include/sce', 'include/common', 'src', 'src/sunrpc', 'build/include')
-    run(gcc + flags + ['-I' + d for d in incs] + ['-Wp,-MD,' + obj + '.d', '-c', src, '-o', obj])
+    cmd = gcc + flags + ['-I' + d for d in incs] + ['-Wp,-MD,' + obj + '.d', '-c', src, '-o', obj]
+    if subprocess.run(cmd).returncode:
+        remove(obj, obj + '.d')
+        sys.exit(1)
     write_deps(obj)
     fix_symtab(obj)
+
+
+def remove(*paths):
+    for path in paths:
+        if os.path.exists(path):
+            os.remove(path)
 
 
 def run(cmd):
