@@ -162,7 +162,12 @@ int main(int argc, char **argv)
 	str_escape_cat(sizeof(boot_cmdline), boot_cmdline, " ", "\\");
 	str_escape_cat(sizeof(boot_cmdline), boot_cmdline, root, CMDLINE_ESCAPED);
 	str_escape_cat(sizeof(boot_cmdline), boot_cmdline, " ", "\\");
+#if OSDBOOT_DEBUG
+	/* without "graphics" the kernel shows its messages on the screen */
+	str_escape_cat(sizeof(boot_cmdline), boot_cmdline, "console=tty0 CONSOLE=/dev/null", CMDLINE_ESCAPED);
+#else
 	str_escape_cat(sizeof(boot_cmdline), boot_cmdline, "graphics CONSOLE=/dev/null", CMDLINE_ESCAPED);
+#endif
 	/* Extra arguments belong to the same field as the console options. */
 	for (; i < argc; i++) {
 		str_escape_cat(sizeof(boot_cmdline), boot_cmdline, " ", " ");
