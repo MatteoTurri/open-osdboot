@@ -77,7 +77,6 @@ int sceCdReadModelID(u_long *id)
 #define SYS1_BIND_DELAY 0x10000
 
 int sys1_bound = 0;
-static u_int sys1_buf[SYS1_BUF_WORDS] __attribute__((aligned(EE_CACHE_LINE_SIZE)));
 static sceSifClientData sys1_client;
 
 int sys1_bind(void)
@@ -105,33 +104,6 @@ int sys1_bind(void)
 		sys1_bound = 1;
 	}
 	return 0;
-}
-
-/* Reads a 32-byte record from the Sys1 driver; the reply buffer is cleared afterwards. */
-int sys1_get_key(struct sys1_key *key)
-{
-	int i;
-
-	sys1_buf[0] = 0;
-	if (sceSifCallRpc(&sys1_client, SYS1_FN_GET, 0, sys1_buf, SYS1_SEND_SIZE, sys1_buf, SYS1_RECV_SIZE, 0, 0) < 0
-	    || sys1_buf[0] != 0) {
-		goto fail;
-	}
-	*key = *(struct sys1_key *)&sys1_buf[1];
-	if (sceSifCallRpc(&sys1_client, SYS1_FN_END, 0, sys1_buf, SYS1_SEND_SIZE, sys1_buf, SYS1_RECV_SIZE, 0, 0) < 0) {
-		goto fail;
-	}
-	for (i = SYS1_BUF_WORDS - 1; i >= 0; i--) {
-		sys1_buf[i] = 0;
-	}
-	return sizeof(struct sys1_key);
-
-fail:
-	sceSifCallRpc(&sys1_client, SYS1_FN_END, 0, sys1_buf, SYS1_SEND_SIZE, sys1_buf, SYS1_RECV_SIZE, 0, 0);
-	for (i = SYS1_BUF_WORDS - 1; i >= 0; i--) {
-		sys1_buf[i] = 0;
-	}
-	return -1;
 }
 
 /* Builds the image in the first len bytes of buf. Overwrites the temporary
