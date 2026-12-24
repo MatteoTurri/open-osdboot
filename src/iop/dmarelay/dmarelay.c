@@ -118,37 +118,44 @@ static int is_third_party(void)
    control are set for every transfer. On a third-party adapter any write to
    the transfer control sets the direction and empties the data buffer, so
    the DMA is enabled here, with the direction, and not touched again; the
-   buffer is reset before that, as ATAD does. */
+   registers get the values, the order and the 16-bit writes of ATAD. */
 static void ata_dma_setup(int dir)
 {
 	if (ata_third_party < 0) {
 		ata_third_party = is_third_party();
 	}
 	if (ata_third_party) {
-		SPD_REG8(SPD_R_DBUF_STAT) = SPD_DBUF_RESET;
+		SPD_REG16(SPD_R_DBUF_STAT) = SPD_DBUF_RESET;
+		SPD_REG16(SPD_R_IF_CTRL) = (SPD_REG16(SPD_R_IF_CTRL) & SPD_IF_UDMA)
+		    | ((dir == ATA_DIR_READ) ? SPD_IF_MODE | SPD_IF_DMA_ENABLE | SPD_IF_READ
+		                             : SPD_IF_MODE | SPD_IF_DMA_ENABLE);
+		SPD_REG16(SPD_R_XFR_CTRL) = dir | (SPD_XFR_DMAEN | SPD_XFR_DMA_MODE);
+		SPD_REG16(SPD_R_DMA_CTRL) = DMA_CTRL_ATA;
+		DMA8_CHCR = 0;
+		return;
 	}
 	SPD_REG8(SPD_R_IF_CTRL) = (SPD_REG8(SPD_R_IF_CTRL) & SPD_IF_UDMA)
 	    | ((dir == ATA_DIR_READ) ? RELAY_IF_MODE | SPD_IF_READ | SPD_IF_DMA_ENABLE
 	                             : RELAY_IF_MODE | SPD_IF_DMA_ENABLE);
-	SPD_REG8(SPD_R_XFR_CTRL) = dir | SPD_XFR_DMA_MODE | (ata_third_party ? SPD_XFR_DMAEN : 0);
+	SPD_REG8(SPD_R_XFR_CTRL) = dir | SPD_XFR_DMA_MODE;
 	SPD_REG8(SPD_R_DMA_CTRL) = DMA_CTRL_ATA;
-	if (!ata_third_party) {
-		SPD_REG8(SPD_R_DBUF_STAT) = SPD_DBUF_RESET;
-	}
+	SPD_REG8(SPD_R_DBUF_STAT) = SPD_DBUF_RESET;
 	DMA8_CHCR = 0;
 }
 
 /* Sends the command to the disk and starts the DMA channel. */
 static void ata_dma_start(u_int command, u_int chcr)
 {
-	if (!ata_third_party) {
+	if (ata_third_party) {
+		SPD_REG16(ATA_R_COMMAND) = command;
+	} else {
 		DMA8_CHCR = chcr;
+		SPD_REG8(ATA_R_COMMAND) = command;
 	}
-	SPD_REG8(ATA_R_COMMAND) = command;
 	SPD_REG8(SPD_R_PIO_DIR) = SPD_PIO_LED;     /* the disk light on */
 	SPD_REG8(SPD_R_PIO_DATA) = 0;
 	if (ata_third_party) {
-		DMA8_CHCR = chcr;
+		DMA8_CHCR = chcr | CHCR_BIT30;
 	} else {
 		SPD_REG8(SPD_R_XFR_CTRL) |= SPD_XFR_DMAEN;
 	}
@@ -252,6 +259,10 @@ static void ata_read_thread(void)
 		while (DMA9_CHCR & DMAC_CHCR_TR) {
 		}
 		SPD_REG8(ATA_R_CONTROL) = req->devctrl;
+		if (ata_third_party) {
+			/* there the kernel masks the interrupt of the disk in SPEED */
+			SPD_REG16(SPD_R_INTR_MASK) |= SPD_INTR_ATA0;
+		}
 		SignalSema(sync.sema);
 		continue;
 do_break:
