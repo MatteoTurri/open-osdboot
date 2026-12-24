@@ -16,6 +16,7 @@ typedef int (*dev9_intr_cb_t)(int flag);
 #define DEV9_REV_TYPE_MASK  0xf0
 #define DEV9_REV_CXD9566    0x20
 #define DEV9_REV_CXD9611    0x30
+#define DEV9_IS_EXPBAY()    ((*(volatile u_short *)DEV9_R_REV & DEV9_REV_TYPE_MASK) == DEV9_REV_CXD9611)
 
 /* the ctrl of SpdDmaTransfer(): the device on the DMA channel of SPEED */
 #define SPD_DMA_ATA         0
@@ -26,7 +27,5 @@ int SpdDmaTransfer(int ctrl, void *buf, int bcr, int dir);
 void Dev9CardStop(void);
 void SpdIntrEnable(int mask);
 void SpdIntrDisable(int mask);
-/* In a debug build only: a printf whose output osdboot also shows. */
-int Dev9Log(const char *fmt, ...);
 
 #endif /* IOP_DEV9_H */

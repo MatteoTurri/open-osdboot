@@ -13,7 +13,7 @@
 #define SPD_R_REV_1         0x02    /* the revision of the chip */
 #define SPD_R_REV_3         0x04    /* SPD_CAPS_*: what the chip carries */
 #define SPD_R_REV_8         0x0e
-#define SPD_R_20            0x20
+#define SPD_R_20            0x20    /* SPD_IS_THIRD_PARTY() */
 #define SPD_R_DMA_CTRL      0x24    /* the device on DMA channel 8 */
 #define SPD_R_INTR_STAT     0x28
 #define SPD_R_INTR_MASK     0x2a
@@ -38,6 +38,10 @@
 
 /* SPD_R_REV_8 */
 #define SPD_REV8_HDD        0x02    /* a disk is attached */
+
+/* In the expansion bay only: Sony's SPEED reads register 0x20 as 1; an adapter
+   not made by Sony does not drive the upper byte, so a 16-bit read differs. */
+#define SPD_IS_THIRD_PARTY() (SPD_REG16(SPD_R_20) != 1)
 
 /* SPD_R_INTR_STAT, SpdIntrEnable() */
 #define SPD_INTR_ATA0       0x01    /* the command has ended */

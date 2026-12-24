@@ -19,11 +19,10 @@
 #undef printf
 
 #define DEV9_LOG_LINE   256
-#define DEV9_LOG_STAMP  16      /* room for the time in front of a line */
+#define DEV9_LOG_STAMP  16      /* room for the time of a line */
 
 static struct ioplog dev9_log;
 static int dev9_log_newline = 1;
-static int dev9_log_full;
 static char dev9_log_last[DEV9_LOG_LINE];  /* the last whole line, without its time */
 static int dev9_log_repeats;               /* of that line, not written yet */
 
@@ -32,8 +31,7 @@ static void dev9_log_add(const char *s, int len)
 {
 	int i;
 
-	if (dev9_log_full || dev9_log.len + len > IOPLOG_SIZE) {
-		dev9_log_full = 1;
+	if (dev9_log.lost != 0 || dev9_log.len + len > IOPLOG_SIZE) {
 		dev9_log.lost += len;
 		return;
 	}
@@ -45,15 +43,14 @@ static void dev9_log_add(const char *s, int len)
 
 int Dev9Log(const char *fmt, ...)
 {
-	char buf[DEV9_LOG_STAMP + DEV9_LOG_LINE];
+	char msg[DEV9_LOG_LINE];
+	char stamp[DEV9_LOG_STAMP];
 	char note[DEV9_LOG_STAMP * 3];
 	SysClock clock;
 	u_int sec, usec;
 	va_list ap;
-	char *stamp, *msg;
-	int len, slen, oldstat, whole, i;
+	int len, oldstat, whole;
 
-	msg = buf + DEV9_LOG_STAMP;
 	va_start(ap, fmt);
 	len = vsprintf(msg, fmt, ap);
 	va_end(ap);
@@ -63,11 +60,7 @@ int Dev9Log(const char *fmt, ...)
 	}
 	GetSystemTime(&clock);
 	SysClock2USec(&clock, &sec, &usec);
-	slen = sprintf(note, "%d.%02d ", sec, usec / 10000);
-	stamp = msg - slen;
-	for (i = 0; i < slen; i++) {
-		stamp[i] = note[i];
-	}
+	sprintf(stamp, "%d.%02d ", sec, usec / 10000);
 
 	CpuSuspendIntr(&oldstat);
 	if (dev9_log.magic[0] != IOPLOG_MAGIC0) {
@@ -84,10 +77,9 @@ int Dev9Log(const char *fmt, ...)
 			dev9_log_repeats = 0;
 		}
 		if (dev9_log_newline) {
-			dev9_log_add(stamp, slen + len);
-		} else {
-			dev9_log_add(msg, len);
+			dev9_log_add(stamp, strlen(stamp));
 		}
+		dev9_log_add(msg, len);
 		strcpy(dev9_log_last, whole ? msg : "");
 	}
 	dev9_log_newline = msg[len - 1] == '\n';

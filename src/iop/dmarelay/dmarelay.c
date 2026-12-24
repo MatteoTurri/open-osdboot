@@ -5,6 +5,7 @@
  */
 
 #include <kernel.h>
+#include <dev9.h>
 #include <speedregs.h>
 #include <dmacman.h>
 #include <atad.h>
@@ -22,12 +23,7 @@ ModuleInfo Module = { "dmarelay", 0x0102 };
 /* SPD_R_IF_CTRL: base setting for the relay */
 #define RELAY_IF_MODE       0x78
 
-/* the type of the DEV9 controller */
-#define DEV9_REV            (*(volatile u_short *)0xbf80146e)
-#define DEV9_REV_TYPE_MASK  0xf0
-#define DEV9_REV_EXPBAY     0x30
-
-/* the reads of SPD_R_20 that tell a third-party adapter */
+/* the times SPD_IS_THIRD_PARTY() is tried */
 #define THIRD_PARTY_READS   8
 
 /* SMAP_*FIFO_CTRL */
@@ -76,7 +72,7 @@ static int ata_read_tid;
 static int ata_write_tid;
 static sceSifQueueData ata_qd;
 static sceSifServeData ata_sd;
-static int ata_third_party = -1;    /* not known before the first transfer */
+static int ata_third_party = -1;    /* not known yet: osdboot powers the adapter after this module starts */
 static int ata_active_tid;  /* the thread of the transfer in progress */
 static sceSifQueueData ata_end_qd;
 static sceSifServeData ata_end_sd;
@@ -96,17 +92,15 @@ static int dev9_dma_intr(void *arg)
 	return 1;
 }
 
-/* Sony's SPEED reads register 0x20 as 1 in the expansion bay; an adapter not
-   made by Sony does not drive the upper byte, so a 16-bit read differs. */
 static int is_third_party(void)
 {
 	int i;
 
-	if ((DEV9_REV & DEV9_REV_TYPE_MASK) != DEV9_REV_EXPBAY) {
+	if (!DEV9_IS_EXPBAY()) {
 		return 0;
 	}
 	for (i = 0; i < THIRD_PARTY_READS; i++) {
-		if (SPD_REG16(SPD_R_20) != 1) {
+		if (SPD_IS_THIRD_PARTY()) {
 			return 1;
 		}
 	}
@@ -115,32 +109,38 @@ static int is_third_party(void)
 
 /* Sets up SPEED for an ATA DMA transfer in the direction dir. The DMA mode
    is kept; bits 3 to 6 of the interface control and 1 and 2 of the transfer
-   control are set for every transfer. On a third-party adapter any write to
-   the transfer control sets the direction and empties the data buffer, so
-   the DMA is enabled here, with the direction, and not touched again; the
-   registers get the values, the order and the 16-bit writes of ATAD. */
+   control are set for every transfer. */
 static void ata_dma_setup(int dir)
 {
 	if (ata_third_party < 0) {
 		ata_third_party = is_third_party();
 	}
 	if (ata_third_party) {
+		/* Any write to the transfer control sets the direction and empties
+		   the data buffer, so the DMA is enabled here and not touched again.
+		   The values, the order and the 16-bit writes are those of ATAD
+		   (ata_set_dir() in atamode.c). */
 		SPD_REG16(SPD_R_DBUF_STAT) = SPD_DBUF_RESET;
 		SPD_REG16(SPD_R_IF_CTRL) = (SPD_REG16(SPD_R_IF_CTRL) & SPD_IF_UDMA)
 		    | ((dir == ATA_DIR_READ) ? SPD_IF_MODE | SPD_IF_DMA_ENABLE | SPD_IF_READ
 		                             : SPD_IF_MODE | SPD_IF_DMA_ENABLE);
 		SPD_REG16(SPD_R_XFR_CTRL) = dir | (SPD_XFR_DMAEN | SPD_XFR_DMA_MODE);
 		SPD_REG16(SPD_R_DMA_CTRL) = DMA_CTRL_ATA;
-		DMA8_CHCR = 0;
-		return;
+	} else {
+		SPD_REG8(SPD_R_IF_CTRL) = (SPD_REG8(SPD_R_IF_CTRL) & SPD_IF_UDMA)
+		    | ((dir == ATA_DIR_READ) ? RELAY_IF_MODE | SPD_IF_READ | SPD_IF_DMA_ENABLE
+		                             : RELAY_IF_MODE | SPD_IF_DMA_ENABLE);
+		SPD_REG8(SPD_R_XFR_CTRL) = dir | SPD_XFR_DMA_MODE;
+		SPD_REG8(SPD_R_DMA_CTRL) = DMA_CTRL_ATA;
+		SPD_REG8(SPD_R_DBUF_STAT) = SPD_DBUF_RESET;
 	}
-	SPD_REG8(SPD_R_IF_CTRL) = (SPD_REG8(SPD_R_IF_CTRL) & SPD_IF_UDMA)
-	    | ((dir == ATA_DIR_READ) ? RELAY_IF_MODE | SPD_IF_READ | SPD_IF_DMA_ENABLE
-	                             : RELAY_IF_MODE | SPD_IF_DMA_ENABLE);
-	SPD_REG8(SPD_R_XFR_CTRL) = dir | SPD_XFR_DMA_MODE;
-	SPD_REG8(SPD_R_DMA_CTRL) = DMA_CTRL_ATA;
-	SPD_REG8(SPD_R_DBUF_STAT) = SPD_DBUF_RESET;
 	DMA8_CHCR = 0;
+}
+
+static void ata_led_on(void)
+{
+	SPD_REG8(SPD_R_PIO_DIR) = SPD_PIO_LED;
+	SPD_REG8(SPD_R_PIO_DATA) = 0;
 }
 
 /* Sends the command to the disk and starts the DMA channel. */
@@ -148,15 +148,12 @@ static void ata_dma_start(u_int command, u_int chcr)
 {
 	if (ata_third_party) {
 		SPD_REG16(ATA_R_COMMAND) = command;
+		ata_led_on();
+		DMA8_CHCR = chcr | CHCR_BIT30;
 	} else {
 		DMA8_CHCR = chcr;
 		SPD_REG8(ATA_R_COMMAND) = command;
-	}
-	SPD_REG8(SPD_R_PIO_DIR) = SPD_PIO_LED;     /* the disk light on */
-	SPD_REG8(SPD_R_PIO_DATA) = 0;
-	if (ata_third_party) {
-		DMA8_CHCR = chcr | CHCR_BIT30;
-	} else {
+		ata_led_on();
 		SPD_REG8(SPD_R_XFR_CTRL) |= SPD_XFR_DMAEN;
 	}
 }
@@ -260,7 +257,7 @@ static void ata_read_thread(void)
 		}
 		SPD_REG8(ATA_R_CONTROL) = req->devctrl;
 		if (ata_third_party) {
-			/* there the kernel masks the interrupt of the disk in SPEED */
+			/* the kernel masked the interrupt of the disk before the read */
 			SPD_REG16(SPD_R_INTR_MASK) |= SPD_INTR_ATA0;
 		}
 		SignalSema(sync.sema);

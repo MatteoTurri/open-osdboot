@@ -107,18 +107,14 @@ int boot_check_root(const char *root)
 		return 0;
 	}
 	if (strlen(root) > ROOT_MAXLEN) {
-#if OSDBOOT_DEBUG
 		DPRINTF(("boot_check_root: %s too long\n", root));
-#endif
 		return -1;
 	}
 	strcpy(path, root);
 	p = strstr(path, "hd");
 	strcat(p, ":");
 	fio_parsedev(p, NULL, &dev, 0);
-#if OSDBOOT_DEBUG
 	DPRINTF(("boot_check_root: %s, device %x\n", root, dev));
-#endif
 	if (dev == 0) {
 		return -1;
 	}
@@ -174,9 +170,7 @@ void boot_splash(int display)
 	ui_input_init(&boot_ui);
 	scr_printf_at(&boot_ui.scr, col, row, ATTR(UI_WHITE, UI_BLACK), s);
 	ui_getkey(&boot_ui, ui_nowait);
-#if OSDBOOT_DEBUG
 	dbg_attach(&boot_ui.scr);
-#endif
 }
 
 /* Appends s to the strings built at p, up to end. */
@@ -328,9 +322,6 @@ full:
 		}
 		return 1;
 	}
-#if OSDBOOT_DEBUG
-	ioplog_show();  /* the IOP drivers are replaced next */
-#endif
 	if (module_reboot_iop(bp, MODULE_ENTRY) != 0) {
 		goto reset;
 	}
@@ -351,9 +342,6 @@ full:
 			msg_format(bp->msg, sizeof(bp->msg), bp->lang, TXT_CANNOT_START);
 		}
 reset:
-#if OSDBOOT_DEBUG
-		ioplog_clear();
-#endif
 		module_reboot_iop(bp, MODULE_RESET);
 		return 1;
 	}
@@ -392,10 +380,8 @@ reset:
 	if (bp->boot_hook != NULL) {
 		bp->boot_hook(bp);
 	}
-#if OSDBOOT_DEBUG
 	DPRINTF(("boot_prepare: the kernel starts after the log\n"));
 	dbg_pages(DBG_BOOT_PAGE_SECS);
-#endif
 	return 0;
 }
 

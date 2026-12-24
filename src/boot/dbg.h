@@ -61,6 +61,12 @@ void dbg_put_line(const char *line);
 /* ioplog.c: the log of the IOP drivers */
 void ioplog_clear(void);
 void ioplog_show(void);
+#else
+#define dbg_color(color)        ((void)0)
+#define dbg_attach(scr)         ((void)0)
+#define dbg_pages(secs)         ((void)0)
+#define ioplog_clear()          ((void)0)
+#define ioplog_show()           ((void)0)
 #endif
 
 #endif /* DBG_H */

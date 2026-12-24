@@ -119,14 +119,10 @@ int dev9_init(void)
 	return 0;
 }
 
-/*
- * Sony's SPEED reads register 0x20 as 1 in the expansion bay; an adapter not
- * made by Sony does not drive the upper byte, so a 16-bit read differs.
- * Nothing in this driver writes the register there.
- */
+/* Nothing in this driver writes register 0x20 in the expansion bay. */
 static int speed_is_third_party(void)
 {
-	return dev9type == DEV9_TYPE_EXPBAY && SPD_REG16(SPD_R_20) != 1;
+	return dev9type == DEV9_TYPE_EXPBAY && SPD_IS_THIRD_PARTY();
 }
 
 /*

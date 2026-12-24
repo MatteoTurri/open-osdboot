@@ -10,9 +10,6 @@
 #include <dev9.h>
 #include <atad.h>
 #include "atadpriv.h"
-#if OSDBOOT_DEBUG
-#include <dmacman.h>
-#endif
 
 static char __ps2_libinfo__[16] = "PsIIatad    2349";     /* unused, but part of the layout */
 
@@ -164,8 +161,6 @@ static int ata_dma_ext[ATA_MAX_DEVICES];    /* READ/WRITE DMA EXT for this disk 
 static u_short ata_log_cmd;     /* the command in progress */
 static u_short ata_log_feature; /* and its subcommand, for 0x8e and 0xb0 */
 static int ata_log_dma;         /* the DMA transfers that ended well */
-static int ata_drained;         /* ata_drain() follows the first read that fails */
-static u_int ata_drain_buf[ATA_SECTOR_SIZE / 4];
 static int ata_dbuf_logged;
 #endif
 
@@ -574,22 +569,16 @@ finish:
 /* Resets the ATA interface of SPEED and the devices on it. */
 static int ata_bus_reset(void)
 {
-#if OSDBOOT_DEBUG
-	int stat, res;
+	int res;
 
-	stat = SPD_REG16(ATA_R_ALT_STATUS) & 0xff;
-#endif
+	DPRINTF(("ata: bus reset, status %02x before\n", SPD_REG16(ATA_R_ALT_STATUS) & 0xff));
 	SPD_REG16(SPD_R_IF_CTRL) = SPD_IF_ATA_RESET;
 	DelayThread(100);
 	SPD_REG16(SPD_R_IF_CTRL) = SPD_IF_MODE;
 	DelayThread(3000);
-#if OSDBOOT_DEBUG
 	res = ata_wait_busy();
-	DPRINTF(("ata: bus reset %d, status %02x, before %02x\n", res, SPD_REG16(ATA_R_ALT_STATUS) & 0xff, stat));
+	DPRINTF(("ata: bus reset %d, status %02x\n", res, SPD_REG16(ATA_R_ALT_STATUS) & 0xff));
 	return res;
-#else
-	return ata_wait_busy();
-#endif
 }
 
 int sceAtaSoftReset(void)
@@ -751,68 +740,6 @@ static int ata_rw(int device, void *buf, u_int lba, u_int n, int dir)
 	return res;
 }
 
-#if OSDBOOT_DEBUG
-/*
- * Moves one sector from the data buffer, as SpdDmaTransfer() does, but gives
- * up after 1 s: a buffer that claims sectors it does not have never ends the
- * DMA.
- */
-static int ata_drain_sector(void)
-{
-	int i;
-
-	SPD_REG16(SPD_R_DMA_CTRL) = (SPD_DMA_ATA & DMA_CTRL_DEV_MASK) | DMA_CTRL_ATA;
-	DMA8_MADR = (u_int)ata_drain_buf;
-	DMA8_BCR = DMA8_BLOCKS(ATA_SECTOR_SIZE / ATA_DMA_BLOCK, ATA_DMA_BLOCK);
-	DMA8_CHCR = ATA_DIR_READ | CHCR_BIT30 | DMAC_CHCR_TR | DMAC_CHCR_BLOCK;
-	for (i = 0; i < 100; i++) {
-		if (!(DMA8_CHCR & DMAC_CHCR_TR)) {
-			return 0;
-		}
-		DelayThread(10000);
-	}
-	DMA8_CHCR = 0;
-	return -1;
-}
-
-/*
- * After a read that did not end: takes the sectors the device still sends,
- * until it is no longer busy, 5 s pass without data, the DMA stalls, or 300
- * sectors came, and says how many came and how they begin.
- */
-static void ata_drain(void)
-{
-	u_int total, idle;
-
-	DPRINTF(("ata: drain: status %02x, buffer %04x, intr %04x\n", SPD_REG16(ATA_R_ALT_STATUS) & 0xff,
-	    SPD_REG16(SPD_R_DBUF_STAT), SPD_REG16(SPD_R_INTR_STAT)));
-	total = 0;
-	idle = 0;
-	while (total < 300 && idle < 500) {
-		if (!(SPD_REG16(SPD_R_DBUF_STAT) & SPD_DBUF_NSECTORS)) {
-			if (!(SPD_REG16(ATA_R_ALT_STATUS) & ATA_STAT_BUSY)) {
-				break;
-			}
-			DelayThread(10000);
-			idle++;
-			continue;
-		}
-		if (ata_drain_sector()) {
-			DPRINTF(("ata: drain: the DMA stalled, buffer %04x\n", SPD_REG16(SPD_R_DBUF_STAT)));
-			break;
-		}
-		if (total < 6) {
-			DPRINTF(("ata: drain: sector %u: %08x %08x\n", total, ata_drain_buf[0], ata_drain_buf[1]));
-		}
-		total++;
-		idle = 0;
-	}
-	DPRINTF(("ata: drain: %u sectors, last %08x %08x, status %02x, buffer %04x, intr %04x\n", total,
-	    ata_drain_buf[0], ata_drain_buf[1], SPD_REG16(ATA_R_ALT_STATUS) & 0xff, SPD_REG16(SPD_R_DBUF_STAT),
-	    SPD_REG16(SPD_R_INTR_STAT)));
-}
-#endif
-
 int sceAtaDmaTransfer(int device, void *buf, u_int lba, u_int nsectors, int dir)
 {
 	u_int len;
@@ -831,15 +758,6 @@ int sceAtaDmaTransfer(int device, void *buf, u_int lba, u_int nsectors, int dir)
 			DPRINTF(("ata: dev%d CRC error at %x, again\n", device, lba));
 			res = ata_rw(device, buf, lba, len, dir);
 		}
-#if OSDBOOT_DEBUG
-		if (res && ata_third_party && !ata_drained && !dir) {
-			/* once: what the device still sends, then the same read again */
-			ata_drained = 1;
-			ata_drain();
-			res = ata_rw(device, buf, lba, len, dir);
-			DPRINTF(("ata: dev%d read again at %x: %d\n", device, lba, res));
-		}
-#endif
 		if (res) {
 			DPRINTF(("ata: dev%d DMA %s at %x: %d\n", device, dir ? "write" : "read", lba, res));
 		}
@@ -1015,18 +933,12 @@ static int ata_init_devices(ata_devinfo_t *devinfo)
 			ata_dma_ext[i] = 1;
 			DPRINTF(("ata: dev%d 48-bit DMA commands\n", i));
 		}
-#if OSDBOOT_DEBUG
 		res = ata_device_set_transfer_mode(i, ATA_XFER_MODE_UDMA, ATA_UDMA4);
 		DPRINTF(("ata: dev%d UDMA4 %d\n", i, res));
 		res = ata_device_smart_enable(i);
 		DPRINTF(("ata: dev%d SMART %d\n", i, res));
 		res = sceAtaIdle(i, 0xff);   /* standby after 21 min 15 s */
 		DPRINTF(("ata: dev%d idle %d\n", i, res));
-#else
-		ata_device_set_transfer_mode(i, ATA_XFER_MODE_UDMA, ATA_UDMA4);
-		ata_device_smart_enable(i);
-		sceAtaIdle(i, 0xff);   /* standby after 21 min 15 s */
-#endif
 	}
 	return 0;
 }
@@ -1065,9 +977,7 @@ int start(int argc, char *argv[])
 		printf("ATA: error: there is no hdd\n");
 		return NO_RESIDENT_END;
 	}
-	/* Sony's SPEED in the expansion bay reads register 0x20 as 1, as in DEV9. */
-	ata_third_party =
-	    (*(volatile u_short *)DEV9_R_REV & DEV9_REV_TYPE_MASK) == DEV9_REV_CXD9611 && SPD_REG16(SPD_R_20) != 1;
+	ata_third_party = DEV9_IS_EXPBAY() && SPD_IS_THIRD_PARTY();
 	/* a third-party adapter may set any bit of the capabilities */
 	ata_no_ext = !ata_third_party && (SPD_REG16(SPD_R_REV_3) & SPD_CAPS_DVR);
 	ata_pio_mode(ATA_PIO0);

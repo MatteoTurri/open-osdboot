@@ -100,6 +100,7 @@ void ld_thread(void *arg);
 static int ld_read(struct loader *ld, FIO *fp, char *buf, int len);
 #ifdef LD_DEBUG
 int ld_crc_check(struct loader *ld, gzFile gz);
+static char ld_buf[0x1000];     /* for ld_crc_check() */
 #endif
 unsigned int ld_load_elf(struct loader *ld, gzFile gz);
 int ld_load_initrd(struct loader *ld, FIO *fp);
@@ -108,7 +109,6 @@ extern char _gp[];
 
 #define LD_MAX_HDRS     20      /* NOTE: bug: the counts of the file are not checked against it */
 
-static char ld_buf[0x1000];
 static Elf32_Ehdr ld_ehdr;
 static Elf32_Shdr ld_shdr[LD_MAX_HDRS];
 static Elf32_Phdr ld_phdr[LD_MAX_HDRS];

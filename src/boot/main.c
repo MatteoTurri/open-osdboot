@@ -103,9 +103,7 @@ int main(int argc, char **argv)
 	char *kernel, *ramdisk, *module, *root;
 	int i;
 
-#if OSDBOOT_DEBUG
 	dbg_color(DBG_COLOR_MAIN);
-#endif
 	dbg_clrflags(DBG_CONSOLE);
 	dbg_clrflags(DBG_FLAG_01);
 	DPRINTF(("osdboot: run over the bootcnf!\n"));
@@ -178,18 +176,11 @@ int main(int argc, char **argv)
 
 	DPRINTF(("main: %.400s\n", boot_cmdline));
 	module_default(bp);
-#if OSDBOOT_DEBUG
-	ioplog_clear();
 	dbg_color(DBG_COLOR_IOP);
-#endif
 	module_reboot_iop(bp, MODULE_RESET);
-#if OSDBOOT_DEBUG
 	dbg_color(DBG_COLOR_IOP_UP);
-#endif
 	DPRINTF(("main: IOP reset\n"));
-#if OSDBOOT_DEBUG
 	ioplog_show();
-#endif
 	boot_splash(bp->display);
 	vbl_fadeout(0);
 	vbl_fadein(gs_rate);

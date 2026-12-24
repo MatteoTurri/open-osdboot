@@ -92,6 +92,12 @@ int module_reboot_iop(struct boot_param *bp, int type)
 	char name[BOOT_PATH_SIZE];
 	struct module_image *m;
 
+	/* the log of the IOP drivers goes with them */
+	if (type == MODULE_RESET) {
+		ioplog_clear();
+	} else {
+		ioplog_show();
+	}
 	DPRINTF(("module_reboot_iop %d\n", type));
 	if (module_find(bp, type, &m) < 0) {
 		return -1;

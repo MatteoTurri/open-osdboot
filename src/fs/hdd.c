@@ -96,6 +96,28 @@ static int hdd_lookuppart(int dev)
 	return -1;
 }
 
+#if OSDBOOT_DEBUG
+/* Shows how many partitions of the drive are listed, and the names of the
+   system ones, the last read first. */
+static void hdd_log_parts(int unit)
+{
+	struct hdd_part *p;
+	char list[160];
+	int n;
+
+	n = 0;
+	list[0] = '\0';
+	for (p = hdd_parts[unit].next; p != NULL; p = p->next) {
+		n++;
+		if (strncmp(p->name, "__", 2) == 0 && strlen(list) + strlen(p->name) + 2 < sizeof(list)) {
+			strcat(list, " ");
+			strcat(list, p->name);
+		}
+	}
+	dbg_printf("hdd_findpart: %d partitions read,%s\n", n, list);
+}
+#endif
+
 /* Returns 0 if the requested Linux partition exists. Each partition costs a
    disk read, so the list of the drive is read only up to the requested one:
    it is read whole, once, when a partition is missing. */
@@ -107,10 +129,6 @@ int hdd_findpart(int dev)
 	int unit;
 	int fd;
 	int found;
-#if OSDBOOT_DEBUG
-	char list[160];     /* the names of the system partitions */
-	int nparts;
-#endif
 
 	unit = FIO_UNIT(dev);
 	if (hdd_state[unit] == HDD_NODRIVE) {
@@ -134,8 +152,6 @@ int hdd_findpart(int dev)
 	/* not DPRINTF: HDD_DEBUG would also trace every block read */
 	ioplog_show();
 	dbg_printf("hdd_findpart: dopen %s %d\n", hdd_name, fd);
-	nparts = 0;
-	list[0] = '\0';
 #endif
 	if (fd < 0) {
 		HDD_SET_STATE(unit, HDD_NODRIVE);
@@ -147,13 +163,6 @@ int hdd_findpart(int dev)
 		if (de.d_stat.st_attr & APA_FLAG_SUB) {
 			continue;
 		}
-#if OSDBOOT_DEBUG
-		nparts++;
-		if (strncmp(de.d_name, "__", 2) == 0 && strlen(list) + strlen(de.d_name) + 2 < sizeof(list)) {
-			strcat(list, " ");
-			strcat(list, de.d_name);
-		}
-#endif
 		name = strdup(de.d_name);
 		p = malloc(sizeof(*p));
 		p->name = name;
@@ -167,7 +176,7 @@ int hdd_findpart(int dev)
 	}
 #if OSDBOOT_DEBUG
 	ioplog_show();
-	dbg_printf("hdd_findpart: %d partitions read,%s\n", nparts, list);
+	hdd_log_parts(unit);
 	if (!found) {
 		dbg_printf("hdd_findpart: no %s\n", hdd_name);
 	}

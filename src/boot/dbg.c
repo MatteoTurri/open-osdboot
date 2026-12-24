@@ -54,7 +54,6 @@ static struct screen *dbg_scr;  /* the boot screen, once it is up */
 static int dbg_drawing;
 static int dbg_paging;          /* the pages are on the screen: new lines wait */
 
-static void dbg_output(const unsigned char *buf);
 static void dbg_log_puts(const unsigned char *s);
 static void dbg_log_draw(void);
 static void dbg_log_draw_lines(const char *head, int first, int last);
@@ -66,6 +65,22 @@ int dbg_clrflags(int flags)
 
 	dbg_flags &= ~flags;
 	return old;
+}
+
+static void dbg_output(const unsigned char *buf)
+{
+	if (dbg_flags & DBG_CONSOLE) {
+		printf("%s", buf);
+	}
+	if (dbg_flags & DBG_SIO) {
+		sio_puts(buf);
+	}
+#if OSDBOOT_DEBUG
+	if (dbg_flags & DBG_SCREEN) {
+		dbg_log_puts(buf);
+		dbg_log_draw();
+	}
+#endif
 }
 
 int dbg_printf(const char *fmt, ...)
@@ -90,34 +105,11 @@ int dbg_printf(const char *fmt, ...)
 	vsprintf(p, fmt, ap);
 	va_end(ap);
 	dbg_newline = *p != '\0' && p[strlen(p) - 1] == '\n';
-#if OSDBOOT_DEBUG
 	dbg_output(buf);
-#else
-	if (dbg_flags & DBG_CONSOLE) {
-		printf("%s", buf);
-	}
-	if (dbg_flags & DBG_SIO) {
-		sio_puts(buf);
-	}
-#endif
 	return 0;
 }
 
 #if OSDBOOT_DEBUG
-static void dbg_output(const unsigned char *buf)
-{
-	if (dbg_flags & DBG_CONSOLE) {
-		printf("%s", buf);
-	}
-	if (dbg_flags & DBG_SIO) {
-		sio_puts(buf);
-	}
-	if (dbg_flags & DBG_SCREEN) {
-		dbg_log_puts(buf);
-		dbg_log_draw();
-	}
-}
-
 /* Writes a line that carries its own time stamp, from another clock: the
    IOP's (src/boot/ioplog.c). */
 void dbg_put_line(const char *line)
@@ -146,20 +138,37 @@ void dbg_attach(struct screen *scr)
 	dbg_log_draw();
 }
 
+static void dbg_wait(int secs)
+{
+	int i;
+
+	for (i = 0; i < secs * VBL_PER_SEC; i++) {
+		vbl_wait();
+	}
+}
+
+/* The rows of the boot screen the log can use. */
+static int dbg_log_rows(void)
+{
+	return dbg_scr->r.h - 1 < DBG_LOG_ROWS ? dbg_scr->r.h - 1 : DBG_LOG_ROWS;
+}
+
+/* The last line of the log, but for the empty one after a '\n'. */
+static int dbg_log_last(void)
+{
+	return dbg_log_col > 0 ? dbg_log_row : dbg_log_row - 1;
+}
+
 /* Stops for good, leaving the log, or the color of an error, on the
    screen: its last lines, then the whole log a page at a time, over and
    over. */
 void dbg_halt(void)
 {
-	int i;
-
 	dbg_printf("stopped\n");
 	dbg_color(DBG_COLOR_HALT);
 	if (dbg_scr != NULL) {
 		for (;;) {
-			for (i = 0; i < DBG_HALT_LAST_SECS * VBL_PER_SEC; i++) {
-				vbl_wait();
-			}
+			dbg_wait(DBG_HALT_LAST_SECS);
 			dbg_pages(DBG_HALT_PAGE_SECS);
 		}
 	}
@@ -173,13 +182,13 @@ void dbg_halt(void)
 void dbg_pages(int secs)
 {
 	char head[DBG_LOG_COLS + 1];
-	int rows, first, last, npages, page, line, i;
+	int rows, first, last, npages, page, line, end;
 
 	if (dbg_scr == NULL) {
 		return;
 	}
-	rows = (dbg_scr->r.h - 1 < DBG_LOG_ROWS ? dbg_scr->r.h - 1 : DBG_LOG_ROWS) - 1; /* below the heading */
-	last = dbg_log_col > 0 ? dbg_log_row : dbg_log_row - 1;
+	rows = dbg_log_rows() - 1;       /* below the heading */
+	last = dbg_log_last();
 	first = dbg_log_row - DBG_LOG_LINES + 1; /* the oldest line the current one has not replaced */
 	if (first < 0) {
 		first = 0;
@@ -188,12 +197,10 @@ void dbg_pages(int secs)
 	dbg_paging = 1;
 	for (page = 0; page < npages; page++) {
 		line = first + page * rows;
-		sprintf(head, "--- log page %d of %d, lines %d-%d ---", page + 1, npages, line + 1,
-		    line + rows - 1 < last ? line + rows : last + 1);
-		dbg_log_draw_lines(head, line, line + rows - 1 < last ? line + rows - 1 : last);
-		for (i = 0; i < secs * VBL_PER_SEC; i++) {
-			vbl_wait();
-		}
+		end = line + rows - 1 < last ? line + rows - 1 : last;
+		sprintf(head, "--- log page %d of %d, lines %d-%d ---", page + 1, npages, line + 1, end + 1);
+		dbg_log_draw_lines(head, line, end);
+		dbg_wait(secs);
 	}
 	dbg_paging = 0;
 	dbg_log_draw();
@@ -234,14 +241,13 @@ static void dbg_log_puts(const unsigned char *s)
    one. */
 static void dbg_log_draw(void)
 {
-	int rows, first, last;
+	int first, last;
 
 	if (dbg_scr == NULL || dbg_paging) {
 		return;
 	}
-	rows = dbg_scr->r.h - 1 < DBG_LOG_ROWS ? dbg_scr->r.h - 1 : DBG_LOG_ROWS;
-	last = dbg_log_col > 0 ? dbg_log_row : dbg_log_row - 1; /* the empty line after a '\n' is not shown */
-	first = last - rows + 1;
+	last = dbg_log_last();
+	first = last - dbg_log_rows() + 1;
 	if (first < 0) {
 		first = 0;
 	}
@@ -260,7 +266,7 @@ static void dbg_log_draw_lines(const char *head, int first, int last)
 		return;
 	}
 	dbg_drawing = 1;
-	rows = dbg_scr->r.h - 1 < DBG_LOG_ROWS ? dbg_scr->r.h - 1 : DBG_LOG_ROWS;
+	rows = dbg_log_rows();
 	skip = head != NULL ? 1 : 0;    /* the rows above the lines */
 	CELL_SET_ATTR(c, DBG_LOG_ATTR);
 	for (y = 0; y < dbg_scr->r.h; y++) {
