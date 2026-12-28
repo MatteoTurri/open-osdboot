@@ -114,6 +114,7 @@ int main(int argc, char **argv)
 	bp->error = BOOT_ERR_NONE;
 	bp->no_cdrom = 1;
 	bp->display = DISPLAY_NTSC;
+	bp->crtmode = NULL;
 	ramdisk = NULL;
 	module = NULL;
 	root = NULL;
@@ -132,8 +133,20 @@ int main(int argc, char **argv)
 			module = argv[++i];
 		} else if (strcmp(argv[i], "--root") == 0 || strcmp(argv[i], "-rt") == 0) {
 			root = argv[++i];
+		} else if (strcmp(argv[i], "--crtmode") == 0) {
+			bp->crtmode = argv[++i];
 		} else {
 			break;
+		}
+	}
+	/* The screen follows --crtmode: with "graphics" the kernel takes the mode as already set. */
+	if (bp->crtmode != NULL) {
+		if (strncasecmp(bp->crtmode, "ntsc", 4) == 0) {
+			bp->display = DISPLAY_NTSC;
+		} else if (strncasecmp(bp->crtmode, "pal", 3) == 0) {
+			bp->display = DISPLAY_PAL;
+		} else if (strncasecmp(bp->crtmode, "vesa", 4) == 0) {
+			bp->display = DISPLAY_VESA;
 		}
 	}
 	if (kernel == NULL) {

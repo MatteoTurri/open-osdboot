@@ -140,7 +140,7 @@ struct boot_param {
 	int unused_15E0;            /* unused, but part of the layout */
 	int no_rootcheck;
 	int mount_pfs;              /* mount pfs0: to read the versions */
-	int unused_15EC;            /* unused, but part of the layout */
+	const char *crtmode;        /* the screen mode of the kernel, NULL: the one of display */
 };
 
 #endif /* OSD_H */
