@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""XXTEA (Corrected Block TEA, Wheeler and Needham), as the wrapper of OSDBOOT.ELF
+"""XXTEA (Corrected Block TEA, Wheeler and Needham), as the wrapper of osdboot.elf
 uses it: xxtea.py <in.bin> <key.bin> <out.bin> encrypts in.bin, little-endian
 32-bit words, with the 16 bytes of key.bin, the key of the wrapper's source
 (the .data of its main.c object).

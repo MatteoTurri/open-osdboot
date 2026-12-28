@@ -69,7 +69,7 @@ endif
 IMAGE_BUILD = make --no-print-directory -j$$(nproc) image DEBUG=$(DEBUG)
 FORMAT_CHECK = python3 tools/format.py --check
 
-# Check the formatting and build build/OSDBOOT.ELF.
+# Check the formatting and build build/osdboot.elf.
 build: build/orig/font.bin
 	@$(DOCKER) sh -c '$(FORMAT_CHECK) && $(IMAGE_BUILD)'
 
@@ -95,7 +95,7 @@ SBIOS_OBJ    := $(patsubst %,build/%.o,$(shell grep -v '^#' config/sbios.txt))
 KIT_LD       := docker/toolchain/kit-gcc2.95.2/bin/ld
 
 # The IOP images first: their chain (modules, packed images, loader) is the longest.
-image: build/modrt.bin build/modlinux.bin build/OSDBOOT.ELF
+image: build/modrt.bin build/modlinux.bin build/osdboot.elf
 
 # The objects tools/cc.py makes, with the compiler and flags of config/compilers.txt; a C object
 # also depends on the files it includes, as tools/cc.py lists them next to it (<obj>.d).
@@ -177,20 +177,21 @@ build/modrt/image.bin build/modlinux/image.bin: build/%/image.bin: config/iop/%/
 build/modrt/image.s.o build/modlinux/image.s.o: build/%/image.s.o: src/iop/udnl/image.s build/%/image.bin
 	$(IOP_AS) -I build/$* -o $@ $<
 
-# The two programs, linked by their scripts in config/.
+# The two programs, osdboot itself (program.elf) and the launcher, linked by their scripts in
+# config/.
 build/launcher.elf: $(LAUNCHER_OBJ) config/launcher.ld
 	$(LD) -T config/launcher.ld -Map build/launcher.map -o $@ $(LAUNCHER_OBJ)
 
-build/osdboot.elf: $(OSDBOOT_OBJ) config/osdboot.ld
-	$(LD) -T config/osdboot.ld -Map build/osdboot.map -o $@ $(OSDBOOT_OBJ)
+build/program.elf: $(OSDBOOT_OBJ) config/osdboot.ld
+	$(LD) -T config/osdboot.ld -Map build/program.map -o $@ $(OSDBOOT_OBJ)
 
 build/launcher.bin: build/launcher.elf
 	$(OBJCOPY) -O binary -j .launcher $< $@
 
-build/osdboot.bin: build/osdboot.elf
+build/program.bin: build/program.elf
 	$(OBJCOPY) -O binary -j .main $< $@
 
-# OSDBOOT.ELF: the wrapper (src/wrapper) with the program encrypted by the key in
+# osdboot.elf: the wrapper (src/wrapper) with the program encrypted by the key in
 # its source, linked by config/wrapper.ld.
 WRAPPER_OBJ := build/src/wrapper/crt0.s.o build/src/wrapper/main.c.o build/wrapper/image.o \
                build/src/wrapper/syscall.s.o
@@ -199,16 +200,16 @@ build/wrapper/key.bin: build/src/wrapper/main.c.o
 	@mkdir -p $(dir $@)
 	$(OBJCOPY) -O binary -j .data $< $@
 
-build/wrapper/image.bin: build/osdboot.bin build/wrapper/key.bin tools/xxtea.py
+build/wrapper/image.bin: build/program.bin build/wrapper/key.bin tools/xxtea.py
 	python3 tools/xxtea.py $< build/wrapper/key.bin $@
 
 build/wrapper/image.o: src/wrapper/image.s build/wrapper/image.bin
 	$(AS) -I build/wrapper -o $@ $<
 
-build/wrapper/OSDBOOT.link.elf: $(WRAPPER_OBJ) config/wrapper.ld
-	$(LD) -T config/wrapper.ld -Map build/wrapper/OSDBOOT.map -o $@ $(WRAPPER_OBJ)
+build/wrapper/osdboot.link.elf: $(WRAPPER_OBJ) config/wrapper.ld
+	$(LD) -T config/wrapper.ld -Map build/wrapper/osdboot.map -o $@ $(WRAPPER_OBJ)
 
-build/OSDBOOT.ELF: build/wrapper/OSDBOOT.link.elf
+build/osdboot.elf: build/wrapper/osdboot.link.elf
 	$(STRIP) -o $@ $<
 
 # Each IOP module is linked from its objects, in the order given.
