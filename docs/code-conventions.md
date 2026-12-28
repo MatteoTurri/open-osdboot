@@ -1,6 +1,6 @@
 # Code conventions
 
-Run `make` after every change: it checks the formatting and builds `build/OSDBOOT.ELF`. Nothing
+Run `make` after every change: it checks the formatting and builds `build/osdboot.elf`. Nothing
 compares the result with Sony's file: a change is tested by booting it.
 
 - Formatting: `make format` (clang-format). Third-party code in `src/zlib`, `src/libc`,

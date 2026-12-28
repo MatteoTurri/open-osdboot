@@ -1,5 +1,5 @@
 /*
- * The OSDBOOT.ELF wrapper decrypts osdboot in place, copies it to its
+ * The wrapper of osdboot.elf decrypts the program in place, copies it to its
  * load address and calls its entry point.
  */
 

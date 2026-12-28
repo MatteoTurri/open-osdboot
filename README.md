@@ -33,7 +33,7 @@ Then:
 
 ```sh
 make setup    # build image and compilers, a few minutes
-make          # build/OSDBOOT.ELF
+make          # build/osdboot.elf
 ```
 
 `make DEBUG=1` builds a version that shows its log on the screen. Until the IOP is reset and the

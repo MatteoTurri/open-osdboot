@@ -1,5 +1,5 @@
 /*
- * OSDBOOT.ELF: the wrapper's code at 0x800000, then its data (the key and the
+ * osdboot.elf: the wrapper's code at 0x800000, then its data (the key and the
  * encrypted program), then .bss; its stack ends at 0xf00000, below 0x01000000,
  * where it unpacks the program.
  */
