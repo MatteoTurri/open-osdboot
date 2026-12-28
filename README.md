@@ -41,6 +41,26 @@ log can be drawn, the whole screen takes the color of each step: magenta (the wr
 (osdboot starts), yellow (IOP reset), green (IOP back). On an error it stops, with the message in
 the log or a red screen. `make` without `DEBUG=1` goes back to the normal build.
 
+## Arguments
+
+| Argument | Default | |
+|---|---|---|
+| `--kernel`, `-k` | `pfs0:/p2lboot/vmlinux` | the Linux kernel |
+| `--ramdisk`, `-rd` | none | the initial RAM disk |
+| `--module`, `-m` | `234` | the set of modules for the IOP |
+| `--root`, `-rt` | `/dev/hda1` | the root partition: `/dev/hdaN` is `__linux.N` |
+| `--ntsc`, `-n`; `--pal`, `-p`; `--vga`, `-v` | `--ntsc` | the screen mode of osdboot and of the kernel |
+| `--crtmode` | that of `--ntsc`, `--pal` or `--vga` | the screen mode of the kernel, as in its `crtmode=` option; osdboot follows it, except for `dtv` |
+| `--console` | `/dev/null` | the console of `init`; when given, the kernel shows its text console |
+
+The first argument not in the table and everything after it are added to the kernel options.
+
+For example, to boot PS2 Linux from `__linux.3`:
+
+```
+--root /dev/hda3 --crtmode ntsc1 --console /dev/console
+```
+
 ## License
 
 The tools, build files and documentation are MIT ([`LICENSE`](LICENSE)). The decompiled sources

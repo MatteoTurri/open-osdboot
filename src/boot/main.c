@@ -100,7 +100,7 @@ void str_escape_cat(int size, char *buf, const char *src, const char *set)
 int main(int argc, char **argv)
 {
 	struct boot_param *bp;
-	char *kernel, *ramdisk, *module, *root;
+	char *kernel, *ramdisk, *module, *root, *console;
 	int i;
 
 	dbg_color(DBG_COLOR_MAIN);
@@ -114,9 +114,11 @@ int main(int argc, char **argv)
 	bp->error = BOOT_ERR_NONE;
 	bp->no_cdrom = 1;
 	bp->display = DISPLAY_NTSC;
+	bp->crtmode = NULL;
 	ramdisk = NULL;
 	module = NULL;
 	root = NULL;
+	console = NULL;
 	for (i = 1; i < argc; i++) {
 		if (strcmp(argv[i], "--ntsc") == 0 || strcmp(argv[i], "-n") == 0) {
 			bp->display = DISPLAY_NTSC;
@@ -132,8 +134,22 @@ int main(int argc, char **argv)
 			module = argv[++i];
 		} else if (strcmp(argv[i], "--root") == 0 || strcmp(argv[i], "-rt") == 0) {
 			root = argv[++i];
+		} else if (strcmp(argv[i], "--crtmode") == 0) {
+			bp->crtmode = argv[++i];
+		} else if (strcmp(argv[i], "--console") == 0) {
+			console = argv[++i];
 		} else {
 			break;
+		}
+	}
+	/* The screen follows --crtmode: with "graphics" the kernel takes the mode as already set. */
+	if (bp->crtmode != NULL) {
+		if (strncasecmp(bp->crtmode, "ntsc", 4) == 0) {
+			bp->display = DISPLAY_NTSC;
+		} else if (strncasecmp(bp->crtmode, "pal", 3) == 0) {
+			bp->display = DISPLAY_PAL;
+		} else if (strncasecmp(bp->crtmode, "vesa", 4) == 0) {
+			bp->display = DISPLAY_VESA;
 		}
 	}
 	if (kernel == NULL) {
@@ -160,12 +176,16 @@ int main(int argc, char **argv)
 	str_escape_cat(sizeof(boot_cmdline), boot_cmdline, " ", "\\");
 	str_escape_cat(sizeof(boot_cmdline), boot_cmdline, root, CMDLINE_ESCAPED);
 	str_escape_cat(sizeof(boot_cmdline), boot_cmdline, " ", "\\");
+	/* without "graphics" the kernel shows its messages and the text console on the screen */
 #if OSDBOOT_DEBUG
-	/* without "graphics" the kernel shows its messages on the screen */
-	str_escape_cat(sizeof(boot_cmdline), boot_cmdline, "console=tty0 CONSOLE=/dev/null", CMDLINE_ESCAPED);
+	str_escape_cat(sizeof(boot_cmdline), boot_cmdline, "console=tty0 ", CMDLINE_ESCAPED);
 #else
-	str_escape_cat(sizeof(boot_cmdline), boot_cmdline, "graphics CONSOLE=/dev/null", CMDLINE_ESCAPED);
+	if (console == NULL) {
+		str_escape_cat(sizeof(boot_cmdline), boot_cmdline, "graphics ", CMDLINE_ESCAPED);
+	}
 #endif
+	str_escape_cat(sizeof(boot_cmdline), boot_cmdline, "CONSOLE=", CMDLINE_ESCAPED);
+	str_escape_cat(sizeof(boot_cmdline), boot_cmdline, console != NULL ? console : "/dev/null", CMDLINE_ESCAPED);
 	/* Extra arguments belong to the same field as the console options. */
 	for (; i < argc; i++) {
 		str_escape_cat(sizeof(boot_cmdline), boot_cmdline, " ", " ");

@@ -265,6 +265,9 @@ int boot_prepare(void *arg, char *msg, int size)
 		mode = "ntsc";
 		break;
 	}
+	if (bp->crtmode != NULL) {
+		mode = bp->crtmode;
+	}
 	PUT_STR(" crtmode=");
 	PUT_STR(mode);
 	PUT_STR(" ");
